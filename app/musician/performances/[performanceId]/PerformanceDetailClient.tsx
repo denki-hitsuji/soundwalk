@@ -3,7 +3,9 @@
 import { dueDateFor } from "@/lib/utils/prepTasks";
 import { PrepChecklist } from "@/components/performances/PrepChecklist";
 import { addPrepTaskAction, deletePrepTaskAction, updatePrepTaskDoneAction } from "@/lib/api/prepTasksAction";
-import { todayJst } from "@/lib/utils/reservations";
+import { isReservationOpen, todayJst } from "@/lib/utils/reservations";
+import { useSiteOrigin } from "@/lib/hooks/useSiteOrigin";
+import { buildBandPageUrl, buildReservationUrl } from "@/lib/utils/publicUrls";
 import type { PrepTaskRow } from "@/lib/utils/performance";
 import { validatePerformanceForm } from "@/lib/utils/performanceForm";
 import { ReservationManager } from "@/components/reservations/ReservationManager";
@@ -69,6 +71,9 @@ export default function PerformanceDetailClient(props: {
   rehearsals: RehearsalRow[];
 }) {
   const router = useRouter();
+  const origin = useSiteOrigin();
+  const today = props.prepToday ?? todayJst();
+  const slug = props.reservationSettings.slug ?? "";
   const [prepTasks, setPrepTasks] = useState(props.prepTasks ?? []);
   const [reservationEnabled, setReservationEnabled] = useState(props.reservationSettings.enabled);
   const [reservations, setReservations] = useState(props.reservations);
@@ -141,9 +146,11 @@ export default function PerformanceDetailClient(props: {
       event,
       details,
       attachments: props.attachments,
-      publicUrl: null, // 将来「公開ページURL」ができたら入れる
+      publicPageUrl: buildBandPageUrl(origin, slug),
+      reservationUrl: isReservationOpen({ ...performance, reservation_enabled: reservationEnabled }, today)
+        ? buildReservationUrl(origin, slug, performanceId) : "",
     });
-  }, [performance, act, event, details, props.attachments]);
+  }, [performance, act, event, details, props.attachments, origin, slug, performanceId, reservationEnabled, today]);
 
   // 企画告知文（event_idがある場合のみ）
   const eventShareText = useMemo(() => {
@@ -804,6 +811,7 @@ export default function PerformanceDetailClient(props: {
                   </button>
                 </div>
                 <SharePostPreview
+                  key={shareMode}
                   text={shareMode === "event" ? eventShareText : shareText}
                   bare
                 />

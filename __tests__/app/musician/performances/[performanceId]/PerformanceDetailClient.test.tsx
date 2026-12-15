@@ -7,14 +7,12 @@ import type { EventRow } from "@/lib/utils/events";
 import type { ComponentProps } from "react";
 jest.mock("next/navigation", () => ({ useRouter: () => ({ refresh: jest.fn() }) }));
 jest.mock("@/lib/api/performancesAction", () => ({ savePerformanceDetailsFullAction: jest.fn() }));
-jest.mock("@/lib/api/reservationsAction", () => ({}));
-jest.mock("@/components/reservations/ReservationManager", () => ({ ReservationManager: () => null }));
+jest.mock("@/lib/api/reservationsAction", () => ({ setReservationEnabledAction: jest.fn().mockResolvedValue(undefined) }));
 jest.mock("@/components/performances/PerformanceMemoEditor", () => ({ PerformanceMemoEditor: () => null }));
 jest.mock("@/components/CoreInfoEditor", () => ({ CoreInfoEditor: () => null }));
 jest.mock("@/components/PersonalPerformanceCoreEditor", () => ({ PersonalPerformanceCoreEditor: () => null }));
 jest.mock("@/components/setlist/SetlistSection", () => ({ SetlistSection: () => null }));
 jest.mock("@/components/flyers/FlyerSection", () => ({ FlyerSection: () => null }));
-jest.mock("@/components/share/SharePostPreview", () => ({ SharePostPreview: () => null }));
 const props: ComponentProps<typeof PerformanceDetailClient> = {
   reservationSettings: { slug: null, enabled: false }, reservations: [], performanceId: "p", currentProfileId: "u",
   performance: toPerformanceRowPlain({ id: "p", title: "個人ライブ", event_date: "2026-12-20", open_time: "18:00:00", start_time: "19:00:00" }),
@@ -22,6 +20,44 @@ const props: ComponentProps<typeof PerformanceDetailClient> = {
   setlist: null, setlistItems: [], actSongs: [], eventAttachments: [], eventActNames: [], rehearsals: [],
 };
 beforeEach(() => jest.clearAllMocks());
+it("switches the generated URL when reservation acceptance changes", async () => {
+  render(<PerformanceDetailClient {...props} prepToday="2026-12-20"
+    performance={{ ...props.performance, profile_id: "u", status: "confirmed" }}
+    reservationSettings={{ slug: "my band", enabled: false }} />);
+  const input = screen.getByRole("textbox", { name: "告知文" }) as HTMLTextAreaElement;
+  expect(input.value).toContain("詳細: http://localhost/bands/my%20band");
+  fireEvent.click(screen.getByRole("checkbox", { name: "予約受付 ON/OFF" }));
+  await waitFor(() => expect(input.value).toContain("ご予約: http://localhost/bands/my%20band/reserve/p"));
+  expect(input.value).not.toContain("詳細:");
+  fireEvent.click(screen.getByRole("checkbox", { name: "予約受付 ON/OFF" }));
+  await waitFor(() => expect(input.value).toContain("詳細:"));
+});
+it.each([
+  ["confirmed", "2026-12-19", "band", true, false],
+  ["canceled", "2026-12-21", "band", true, false],
+  ["pending_reconfirm", "2026-12-20", "band", true, true],
+  ["confirmed", "2026-12-21", null, true, false],
+  ["confirmed", "2026-12-21", "band", false, false],
+] as const)("uses public acceptance rules for %s / %s / %s / %s", (status, event_date, slug, enabled, open) => {
+  render(<PerformanceDetailClient {...props} prepToday="2026-12-20"
+    performance={{ ...props.performance, status, event_date }} reservationSettings={{ slug, enabled }} />);
+  const text = (screen.getByLabelText("告知文") as HTMLTextAreaElement).value;
+  expect(text.includes("ご予約:")).toBe(open);
+  expect(text.includes("詳細:")).toBe(Boolean(slug) && !open);
+});
+it("discards edits when switching individual and event posts", () => {
+  render(<PerformanceDetailClient {...props} performance={{ ...props.performance, event_id: "e" }}
+    event={{ title: "企画名", event_date: "2026-12-20" } as EventRow} />);
+  const original = (screen.getByLabelText("告知文") as HTMLTextAreaElement).value;
+  fireEvent.change(screen.getByLabelText("告知文"), { target: { value: "個別の編集" } });
+  fireEvent.click(screen.getByRole("button", { name: "企画全体の告知文" }));
+  expect(screen.getByLabelText("告知文")).not.toHaveValue("個別の編集");
+  expect(screen.queryByText("自動生成に戻す")).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("告知文"), { target: { value: "企画の編集" } });
+  fireEvent.click(screen.getByRole("button", { name: "個別告知文" }));
+  expect(screen.getByLabelText("告知文")).toHaveValue(original);
+  expect(screen.queryByText("自動生成に戻す")).not.toBeInTheDocument();
+});
 it("saves title, charge, drink and set start with existing confirmation button", async () => {
   render(<PerformanceDetailClient {...props} />);
   fireEvent.change(screen.getByLabelText("イベント名"), { target: { value: " 新タイトル " } });

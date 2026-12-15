@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { useSiteOrigin } from '@/lib/hooks/useSiteOrigin';
+import { buildReservationUrl } from '@/lib/utils/publicUrls';
 import type { ReservationRow, ReservationStatus } from '@/lib/utils/reservations';
 
 export type ReservationManagerProps = {
@@ -10,12 +12,11 @@ export type ReservationManagerProps = {
   onSetStatus: (id: string, status: ReservationStatus) => Promise<void>;
 };
 export function ReservationManager({ performanceId, slug, enabled, canEditEnabled, reservations, onSetEnabled, onSetStatus }: ReservationManagerProps) {
-  const [origin, setOrigin] = useState('');
+  const origin = useSiteOrigin();
   const [pending, setPending] = useState(false);
   const busy = useRef(false);
   const [feedback, setFeedback] = useState('');
-  useEffect(() => { setOrigin((process.env.NEXT_PUBLIC_SITE_URL || window.location.origin).replace(/\/$/, '')); }, []);
-  const url = origin && slug ? `${origin}/bands/${encodeURIComponent(slug)}/reserve/${performanceId}` : '';
+  const url = buildReservationUrl(origin, slug ?? '', performanceId);
   const active = reservations.filter(r => r.status === 'active');
   const sorted = [...active, ...reservations.filter(r => r.status === 'canceled')];
   const run = async (operation: () => Promise<void>) => {

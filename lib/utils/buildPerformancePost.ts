@@ -32,10 +32,10 @@ export function buildPerformancePost(params: {
   event: EventRow | null;
   details: DetailsRow | null;
   attachments: AttachmentRow[];
-  // 任意：外部に貼るURL（将来）
-  publicUrl?: string | null;
+  reservationUrl?: string | null;
+  publicPageUrl?: string | null;
 }) {
-  const { performance, act, event, details, attachments, publicUrl } = params;
+  const { performance, act, event, details, attachments, reservationUrl, publicPageUrl } = params;
 
   const date = ymdToSlash(performance.event_date);
   const venue = performance.venue_name ?? "";
@@ -76,7 +76,9 @@ export function buildPerformancePost(params: {
 //   if (oneLine) lines.push(oneLine);
 
   if (flyerUrl) lines.push(`フライヤー: ${flyerUrl}`);
-  if (publicUrl) lines.push(`詳細: ${publicUrl}`);
+  // 予約ページにも公演情報があるため、Xの文字数を使うURLの重複を避ける。
+  if (reservationUrl) lines.push(`ご予約: ${reservationUrl}`);
+  else if (publicPageUrl) lines.push(`詳細: ${publicPageUrl}`);
 
   // ハッシュタグ（控えめ）
   const tags: string[] = [];

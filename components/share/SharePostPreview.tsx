@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback } from "react";
+import { countXLength } from "@/lib/utils/xLength";
 
 type Props = {
   text: string;
@@ -35,26 +36,39 @@ async function copyToClipboard(text: string): Promise<boolean> {
 
 export function SharePostPreview({ text, title = "SNS告知文", bare = false }: Props) {
   const [copied, setCopied] = useState(false);
+  // nullなら自動生成に追随する。空文字への編集も保持するため区別する。
+  const [draft, setDraft] = useState<string | null>(null);
+  const currentText = draft ?? text;
+  const xLength = countXLength(currentText);
 
   const handleCopy = useCallback(async () => {
-    const ok = await copyToClipboard(text);
+    const ok = await copyToClipboard(currentText);
     if (ok) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     }
-  }, [text]);
+  }, [currentText]);
 
-  const xUrl = `https://x.com/intent/tweet?text=${encodeURIComponent(text)}`;
-  const lineUrl = `https://social-plugins.line.me/lineit/share?url=&text=${encodeURIComponent(text)}`;
+  const xUrl = `https://x.com/intent/tweet?text=${encodeURIComponent(currentText)}`;
+  const lineUrl = `https://social-plugins.line.me/lineit/share?url=&text=${encodeURIComponent(currentText)}`;
 
   const content = (
     <>
       {!bare && <h2 className="text-sm font-semibold">{title}</h2>}
 
       <div className="rounded-lg border bg-gray-50 px-3 py-2">
-        <pre className="whitespace-pre-wrap text-sm text-gray-800 font-sans leading-relaxed">
-          {text}
-        </pre>
+        <textarea
+          aria-label="告知文"
+          value={currentText}
+          onChange={(e) => { setDraft(e.target.value); setCopied(false); }}
+          rows={Math.max(4, currentText.split("\n").length)}
+          className="w-full resize-y text-sm text-gray-800 font-sans leading-relaxed"
+        />
+      </div>
+      <div className="flex flex-wrap items-center gap-3 text-xs">
+        <p className="text-gray-500">編集内容は保存されません</p>
+        <p className={xLength > 280 ? "text-red-600" : "text-gray-500"}>X換算 {xLength} / 280</p>
+        {draft !== null && <button type="button" className="underline" onClick={() => { setDraft(null); setCopied(false); }}>自動生成に戻す</button>}
       </div>
 
       <div className="flex flex-wrap gap-2">
