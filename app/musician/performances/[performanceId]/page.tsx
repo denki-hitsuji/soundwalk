@@ -1,3 +1,5 @@
+import { ensureAndFetchPrepMapDb } from "@/lib/db/performances";
+import { todayJst } from "@/lib/utils/reservations";
 import { getReservationSettingsDb, getReservationsForPerformanceDb } from "@/lib/db/reservations";
 // app/musician/performances/[performanceId]/page.tsx
 import { getCurrentUser } from "@/lib/auth/session.server";
@@ -88,8 +90,12 @@ export default async function PerformanceDetailPage({ params }: {
     getReservationSettingsDb(performanceId), getReservationsForPerformanceDb(performanceId),
   ]);
 
+  const prep = await ensureAndFetchPrepMapDb({ performances: [perf] });
+
   return (
     <PerformanceDetailClient
+      prepTasks={Object.values(prep[performanceId] ?? {})}
+      prepToday={todayJst()}
       reservationSettings={reservationSettings}
       reservations={reservations}
       performanceId={performanceId}

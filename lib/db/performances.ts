@@ -1,5 +1,6 @@
 "use server"
 import "server-only";
+import { ensurePrepTasksDb, getPrepTasksMapDb } from "./prepTasks";
 import { cache } from "react";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth/session.server";
@@ -13,8 +14,8 @@ import type {
   FlyerRow,
   PerformanceRow,
 } from "@/lib/utils/performance";
-import { PREP_DEFS, toPerformanceWithActsArrayPlain, toPerformanceWithActsPlain } from "@/lib/utils/performance";
-import { toYmdLocal, parseYmdLocal, addDaysLocal, diffDaysLocal, addDays } from "@/lib/utils/date";
+import { toPerformanceWithActsArrayPlain, toPerformanceWithActsPlain } from "@/lib/utils/performance";
+import { toYmdLocal } from "@/lib/utils/date";
 import { getMyActsDb } from "@/lib/db/acts";
 import { ActRow } from "@/lib/utils/acts"
 import { toStringOrNull, toBoolean, toString, toPlainError } from "../utils/convert";
@@ -141,55 +142,11 @@ export async function getDetailsMapForPerformancesDb(performanceIds: string[]) :
   return dmap;
 }
 
-/**
- * 方式B：アクセス時に必要な段取り行を upsert してから、select して返す
- */
 export async function ensureAndFetchPrepMapDb(params: {
   performances: Array<{ id: string; event_date: string; act_id: string | null }>;
-}):Promise<PrepMap> {
-  const supabase = await createSupabaseServerClient();
-
-  const performancesWithAct = params.performances.filter(
-    (p): p is { id: string; event_date: string; act_id: string } =>
-      typeof p.act_id === "string" && p.act_id.length > 0
-  );
-
-  if (performancesWithAct.length === 0) return {} as PrepMap;
-const desired = performancesWithAct.flatMap((p) => {
-  const eventDate = parseYmdLocal(p.event_date);
-  return PREP_DEFS.map((def) => {
-    const due = addDays(eventDate, def.offsetDays);
-    const dueStr = due.toISOString().slice(0, 10);
-    return {
-      performance_id: p.id,
-      task_key: def.key,
-      act_id: p.act_id, // ← ここは string で確定
-      due_date: dueStr,
-    };
-  });
-});
-
-  const { error: upErr } = await supabase
-    .from("performance_prep_tasks")
-    .upsert(desired, { onConflict: "performance_id,task_key" });
-
-  if (upErr) throw upErr;
-
-  const ids = performancesWithAct.map((p) => p.id);
-  const { data, error } = await supabase
-    .from("performance_prep_tasks")
-    .select("id, performance_id, task_key, act_id, due_date, is_done, done_at, done_by_profile_id")
-    .in("performance_id", ids);
-
-  if (error) throw error;
-
-  const pm: PrepMap = {};
-  for (const t of data ?? []) {
-    pm[t.performance_id] ??= {};
-    pm[t.performance_id][t.task_key] = t;
-  }
-
-  return pm;
+}): Promise<PrepMap> {
+  await ensurePrepTasksDb(params.performances);
+  return getPrepTasksMapDb(params.performances.map(p => p.id));
 }
 
 export async function upsertPerformanceDb(params: {
@@ -324,9 +281,10 @@ export async function updatePrepTaskDoneDb(params: {
     .from("performance_prep_tasks")
     .update(payload)
     .eq("id", taskId)
-    .select("id, performance_id, task_key, act_id, due_date, is_done, done_at, done_by_profile_id")
+    .select("*")
     .single();
 
+  if (error?.code === "PGRST116" || (!error && !data)) throw new Error("項目を更新する権限がありません");
   if (error) throw error;
   return data as PrepTaskRow;
 }

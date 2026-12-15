@@ -14,6 +14,39 @@ export type Database = {
   }
   public: {
     Tables: {
+      prep_task_templates: {
+        Row: {
+          id: string
+          profile_id: string
+          act_id: string | null
+          label: string
+          offset_days: number
+          sort_order: number
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          profile_id: string
+          act_id?: string | null
+          label: string
+          offset_days: number
+          sort_order?: number
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          profile_id?: string
+          act_id?: string | null
+          label?: string
+          offset_days?: number
+          sort_order?: number
+          created_at?: string
+        }
+        Relationships: [
+          { foreignKeyName: "prep_task_templates_profile_id_fkey"; columns: ["profile_id"]; isOneToOne: false; referencedRelation: "profiles"; referencedColumns: ["id"] },
+          { foreignKeyName: "prep_task_templates_act_id_fkey"; columns: ["act_id"]; isOneToOne: false; referencedRelation: "acts"; referencedColumns: ["id"] }
+        ]
+      }
       act_invites: {
         Row: {
           act_id: string
@@ -511,6 +544,7 @@ export type Database = {
       }
       musician_performances: {
         Row: {
+          prep_generated_at: string | null
           title: string | null
           reservation_enabled: boolean
           act_id: string | null
@@ -531,6 +565,7 @@ export type Database = {
           venue_name: string | null
         }
         Insert: {
+          prep_generated_at?: string | null
           title?: string | null
           reservation_enabled?: boolean
           act_id?: string | null
@@ -551,6 +586,7 @@ export type Database = {
           venue_name?: string | null
         }
         Update: {
+          prep_generated_at?: string | null
           title?: string | null
           reservation_enabled?: boolean
           act_id?: string | null
@@ -908,6 +944,9 @@ export type Database = {
       }
       performance_prep_tasks: {
         Row: {
+          label: string | null
+          offset_days: number | null
+          template_id: string | null
           act_id: string | null
           created_at: string
           done_at: string | null
@@ -919,6 +958,9 @@ export type Database = {
           task_key: string
         }
         Insert: {
+          label?: string | null
+          offset_days?: number | null
+          template_id?: string | null
           act_id?: string | null
           created_at?: string
           done_at?: string | null
@@ -930,6 +972,9 @@ export type Database = {
           task_key: string
         }
         Update: {
+          label?: string | null
+          offset_days?: number | null
+          template_id?: string | null
           act_id?: string | null
           created_at?: string
           done_at?: string | null
@@ -941,6 +986,7 @@ export type Database = {
           task_key?: string
         }
         Relationships: [
+          { foreignKeyName: "performance_prep_tasks_template_id_fkey"; columns: ["template_id"]; isOneToOne: false; referencedRelation: "prep_task_templates"; referencedColumns: ["id"] },
           {
             foreignKeyName: "performance_prep_tasks_act_id_fkey"
             columns: ["act_id"]
@@ -1260,6 +1306,7 @@ export type Database = {
       }
     }
     Functions: {
+      swap_prep_task_templates: { Args: { first_id: string; second_id: string }; Returns: undefined }
       can_manage_performance_reservations: {
         Args: { target_id: string }
         Returns: boolean

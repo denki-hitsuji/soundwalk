@@ -168,6 +168,9 @@ export type DetailsRow = {
 export type DetailsMap = Record<string, DetailsRow>;
 
 export type PrepTaskRow = {
+  label?: string | null;
+  offset_days?: number | null;
+  template_id?: string | null;
   id: string;
   performance_id: string;
   task_key: string;

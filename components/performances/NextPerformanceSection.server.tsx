@@ -1,12 +1,12 @@
 // components/performances/NextPerformanceSection.server.tsx
-import { toYmdLocal } from "@/lib/utils/date";
+import { todayJst } from "@/lib/utils/reservations";
 
 import { NextPerformanceSectionClient } from "./NextPerformanceSectionClient";
 import { ensureAndFetchPrepMapDb, getFlyerMapForPerformancesDb, getMyActsServerDb, getNextPerformanceServerDb } from "@/lib/db/performances";
 import { getDetailsForPerformance } from "@/lib/api/performances";
 
 export async function NextPerformanceSectionServer() {
-  const todayStr = toYmdLocal();
+  const todayStr = todayJst();
 
   const { userId, actIds } = await getMyActsServerDb();
   const next = await getNextPerformanceServerDb(todayStr, actIds);

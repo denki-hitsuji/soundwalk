@@ -1,3 +1,4 @@
+jest.mock("@/lib/db/performances", () => ({ ensureAndFetchPrepMapDb: jest.fn(async () => ({})) }));
 import PerformanceDetailPage from '@/app/musician/performances/[performanceId]/page';
 import { getMyPerformanceById } from '@/lib/api/performances';
 import { getActById } from '@/lib/api/acts';
@@ -22,4 +23,13 @@ it('loads reservation settings separately and supports performances without an a
   expect(element.props.reservations).toEqual([]);
   expect(getActById).not.toHaveBeenCalled();
   expect(getReservationsForPerformanceDb).toHaveBeenCalledWith('p');
+});
+
+import { ensureAndFetchPrepMapDb } from "@/lib/db/performances";
+it('loads generated or existing dynamic tasks for the detail props', async () => {
+  const task = { id: 'task', task_key: 'custom:task', performance_id: 'p', label: '予約開始' };
+  (ensureAndFetchPrepMapDb as jest.Mock).mockResolvedValue({ p: { 'custom:task': task } });
+  const element = await PerformanceDetailPage({ params: Promise.resolve({ performanceId: 'p' }) });
+  expect(ensureAndFetchPrepMapDb).toHaveBeenCalledWith({ performances: [expect.objectContaining({ id: 'p', profile_id: 'user' })] });
+  expect(element.props.prepTasks).toEqual([task]);
 });

@@ -1,3 +1,4 @@
+import { todayJst } from "@/lib/utils/reservations";
 import { Suspense } from "react";
 import { getMyActs } from "@/lib/api/acts";
 import Link from "next/link";
@@ -10,11 +11,10 @@ import {
   type PrepMap,
 } from "@/lib/utils/performance";
 
-import { toYmdLocal, parseYmdLocal } from "@/lib/utils/date";
+import { parseYmdLocal } from "@/lib/utils/date";
 import { ensureAndFetchPrepMapDb, getDetailsMapForPerformancesDb, getFutureFlyersDb, getMyPerformancesDb } from "@/lib/db/performances";
 import { getCurrentUser } from "@/lib/auth/session.server";
 import { getProfileByUserId } from "@/lib/db/profiles";
-import { isCanceledStatus } from "@/lib/utils/history";
 import { redirect } from "next/navigation";
 import { PerformancesClient } from "./PerformancesClient";
 
@@ -26,7 +26,7 @@ export default async function PerformancesPage() {
   const profile = await getProfileByUserId(user.id);
 
   const rank = (s: string | null) => (s === "offered" ? 0 : s === "pending_reconfirm" ? 1 : 2);
-  const todayStr = toYmdLocal();
+  const todayStr = todayJst();
   const todayDate = parseYmdLocal(todayStr);
 
   // 1) ライブ一覧（acts も一緒）
@@ -70,9 +70,7 @@ export default async function PerformancesPage() {
 
 const activePerformances = performances.filter(
   (p) =>
-    p.event_date >= todayStr &&
-    p.act_id &&
-    !isCanceledStatus(p.status)
+    p.event_date >= todayStr
 );
 prepByPerformanceId = {};
 if (activePerformances.length > 0) {

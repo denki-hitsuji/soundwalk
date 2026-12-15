@@ -1,5 +1,6 @@
 "use client";
 
+import { todayJst } from "@/lib/utils/reservations";
 import { useActFilter } from "@/lib/hooks/useActFilter";
 import { ActFilterBar } from "@/components/acts/ActFilterBar";
 import { buildActColorMap, getActColor } from "@/lib/utils/actColors";
@@ -12,7 +13,7 @@ import { buildSchedulePost } from "@/lib/utils/buildSchedulePost";
 import { isCanceledStatus } from "@/lib/utils/history";
 import { SharePostPreview } from "@/components/share/SharePostPreview";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 type Prop = {
     acts: ActRow[];
     userId: string;
@@ -30,8 +31,8 @@ export function PerformancesClient({ userId, acts, performances: allPerformances
     const colors = useMemo(() => buildActColorMap(acts), [acts]);
     const performances = useMemo(() => allPerformances.filter(p => !actId || p.act_id === actId), [allPerformances, actId]);
     const newHref = `/musician/performances/new${actId ? `?actId=${encodeURIComponent(actId)}` : ""}`;
-    const prepByPerformanceId = prep;
-    const todayStr = useMemo(() => toYmdLocal(), []);
+    const [prepByPerformanceId, setPrepByPerformanceId] = useState<PrepMap>(prep);
+    const todayStr = useMemo(() => todayJst(), []);
     const todayDate = useMemo(() => parseYmdLocal(todayStr), [todayStr]);
 
     // 翌月末日のYMD文字列（初期表示の境界）
@@ -97,20 +98,25 @@ export function PerformancesClient({ userId, acts, performances: allPerformances
         });
     }, [futurePerformances, profileName]);
 
-    const toggleDone = async (performanceId: string, taskKey: string) => {
-        const row = prepByPerformanceId[performanceId]?.[taskKey];
-        if (!row) return;
-
-        try {
-            await updatePrepTaskDone({
-                taskId: row.id,
-                nextDone: !row.is_done,
-                userId,
-            });
-        } catch (e) {
-            console.error("prep update error", e);
-        }
-    };
+  const [prepError, setPrepError] = useState("");
+  const pendingTasks = useRef(new Set<string>());
+  const toggleDone = async (performanceId: string, taskKey: string) => {
+    const row = prepByPerformanceId[performanceId]?.[taskKey];
+    if (!row || pendingTasks.current.has(row.id)) return;
+    pendingTasks.current.add(row.id);
+    setPrepError("");
+    const replace = (value: typeof row) => setPrepByPerformanceId(prev => ({ ...prev,
+      [performanceId]: { ...prev[performanceId], [taskKey]: value },
+    }));
+    replace({ ...row, is_done: !row.is_done });
+    try {
+      const updated = await updatePrepTaskDone({ taskId: row.id, nextDone: !row.is_done, userId });
+      replace(updated);
+    } catch {
+      replace(row);
+      setPrepError("チェックの更新に失敗しました。もう一度お試しください。");
+    } finally { pendingTasks.current.delete(row.id); }
+  };
 
     const renderCard = (p: PerformanceWithActs) => (
         <PerformanceCard
@@ -134,6 +140,8 @@ export function PerformancesClient({ userId, acts, performances: allPerformances
 
     return (
         <div>
+            {prepError && <p role="alert" className="text-red-700">{prepError}</p>}
+            <Link className="block mb-3 text-sm text-blue-700 underline" href="/musician/checklist">チェックリストのひな型を編集</Link>
             <ActFilterBar acts={acts} selectedActId={actId} onChange={setActId} colors={colors} />
             <Link href={newHref} className="inline-flex mb-4 rounded bg-blue-600 px-3 py-1.5 text-xs font-medium text-white">+ 新規登録</Link>
             {actId && performances.length === 0 && (

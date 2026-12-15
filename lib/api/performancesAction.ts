@@ -1,12 +1,13 @@
 "use server"
+import { updatePrepTaskDoneAction } from "./prepTasksAction";
 import { parsePerformanceForm, type PerformanceFormInput } from "@/lib/utils/performanceForm";
 import { getCurrentUser } from "@/lib/auth/session.server";
 import { revalidatePath } from "next/cache";
-import { createPerformanceWithDetailsDb, acceptOfferDb, deletePerformanceAttachmentDb, deletePerformanceMemoDb, deletePerformanceMessageDb, deletePersonalPerformanceDb, ensureAndFetchPrepMapDb, postPerformanceMessageDb, savePerformanceDetailsFullDb, updatePerformanceMemoDb, updatePerformanceMessageDb, updatePrepTaskDoneDb, uploadPerformanceFlyerDb, upsertPerformanceDb, upsertPerformanceDetailsDb, withdrawFromEventDb } from "../db/performances";
+import { createPerformanceWithDetailsDb, acceptOfferDb, deletePerformanceAttachmentDb, deletePerformanceMemoDb, deletePerformanceMessageDb, deletePersonalPerformanceDb, ensureAndFetchPrepMapDb, postPerformanceMessageDb, savePerformanceDetailsFullDb, updatePerformanceMemoDb, updatePerformanceMessageDb, uploadPerformanceFlyerDb, upsertPerformanceDb, upsertPerformanceDetailsDb, withdrawFromEventDb } from "../db/performances";
 import { redirect } from "next/navigation";
 
 export async function updatePrepTaskDone(params: { taskId: string; nextDone: boolean; userId: string | null; }) {
-    return await updatePrepTaskDoneDb(params);
+    return await updatePrepTaskDoneAction(params);
 }
 
 export async function ensureAppFetchPrepMap(params: {

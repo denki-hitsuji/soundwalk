@@ -1,5 +1,10 @@
 "use client";
 
+import { dueDateFor } from "@/lib/utils/prepTasks";
+import { PrepChecklist } from "@/components/performances/PrepChecklist";
+import { addPrepTaskAction, deletePrepTaskAction, updatePrepTaskDoneAction } from "@/lib/api/prepTasksAction";
+import { todayJst } from "@/lib/utils/reservations";
+import type { PrepTaskRow } from "@/lib/utils/performance";
 import { validatePerformanceForm } from "@/lib/utils/performanceForm";
 import { ReservationManager } from "@/components/reservations/ReservationManager";
 import type { ReservationRow } from "@/lib/utils/reservations";
@@ -41,6 +46,8 @@ import { buildEventPost } from "@/lib/utils/buildEventPost";
 import { SharePostPreview } from "@/components/share/SharePostPreview";
 
 export default function PerformanceDetailClient(props: {
+  prepTasks?: PrepTaskRow[];
+  prepToday?: string;
   reservationSettings: { slug: string | null; enabled: boolean };
   reservations: ReservationRow[];
   performanceId: string;
@@ -62,6 +69,7 @@ export default function PerformanceDetailClient(props: {
   rehearsals: RehearsalRow[];
 }) {
   const router = useRouter();
+  const [prepTasks, setPrepTasks] = useState(props.prepTasks ?? []);
   const [reservationEnabled, setReservationEnabled] = useState(props.reservationSettings.enabled);
   const [reservations, setReservations] = useState(props.reservations);
 
@@ -165,6 +173,8 @@ export default function PerformanceDetailClient(props: {
       let coreResult: { eventDate: string; venueId: string | null; venueName: string | null } | undefined;
       if (!performance.event_id && coreEditorRef.current) {
         coreResult = await coreEditorRef.current.save();
+        const eventDate = coreResult.eventDate;
+        setPrepTasks(prev => prev.map(t => t.offset_days == null ? t : { ...t, due_date: dueDateFor(eventDate, t.offset_days) }));
       }
 
       await savePerformanceDetailsFullAction({
@@ -420,6 +430,18 @@ export default function PerformanceDetailClient(props: {
   // --- UIは現状ほぼそのまま（props.attachments/messages をそのまま使う） ---
   return (
     <main className="space-y-6">
+      <PrepChecklist tasks={prepTasks} today={props.prepToday ?? todayJst()} eventDate={performance.event_date}
+        onToggle={async (taskId, nextDone) => {
+          const updated = await updatePrepTaskDoneAction({ taskId, nextDone });
+          setPrepTasks(prev => prev.map(t => t.id === taskId ? updated : t));
+          return updated;
+        }}
+        onAdd={async (label, dueDate) => {
+          const task = await addPrepTaskAction(performanceId, label, dueDate);
+          setPrepTasks(prev => [...prev, task]); return task;
+        }}
+        onDelete={async id => { await deletePrepTaskAction(id); setPrepTasks(prev => prev.filter(t => t.id !== id)); }}
+      />
       <ReservationManager
         performanceId={performanceId}
         slug={props.reservationSettings.slug}

@@ -1,5 +1,7 @@
 "use client";
 
+import { sortTasks, taskLabel } from "@/lib/utils/prepTasks";
+import type { PrepTaskRow } from "@/lib/utils/performance";
 import { ActColor } from "@/lib/utils/actColors";
 import { ActRow } from "@/lib/utils/acts";
 import { DetailsRow, PerformanceRow, PerformanceWithActs } from "@/lib/utils/performance";
@@ -16,7 +18,7 @@ export type PerformanceCardProps = {
 
   flyer?: Flyer;
   details?: DetailsRow;
-  tasks?: Record<string, any>;
+  tasks?: Record<string, PrepTaskRow>;
 
   prepDefs: readonly PrepDef[];
   todayDate: Date;
@@ -41,16 +43,15 @@ export function PerformanceCard({
   flyer,
   details,
   tasks = {},
-  prepDefs,
   todayDate,
   normalizeAct,
   detailsSummary,
   parseYmdLocal,
-  addDays,
   fmtMMdd,
   statusText,
   onToggleDone,
 }: PerformanceCardProps) {
+  const pendingTasks = sortTasks(Object.values(tasks).filter(t => !t.is_done));
   const venue = p.venue_name ? `@ ${p.venue_name}` : "@（未設定）";
   const act = normalizeAct(p);
   const actName = act?.name ?? "出演名義：なし";
@@ -135,24 +136,21 @@ export function PerformanceCard({
           {/* 段取り（永続化＆共有） */}
           {isMusician && (
             <div className="mt-2 flex flex-wrap gap-2">
-              {prepDefs.map((def) => {
-                const row = tasks[def.key];
-                const due = row?.due_date
-                  ? parseYmdLocal(row.due_date)
-                  : addDays(parseYmdLocal(p.event_date), def.offsetDays);
-
+              {Object.keys(tasks).length > 0 && pendingTasks.length === 0 && <span>準備完了</span>}
+              {pendingTasks.slice(0, 3).map((row) => {
+                const due = parseYmdLocal(row.due_date);
                 const dueLabel = fmtMMdd(due);
-                const done = row?.is_done === true;
-                const stat = done ? "済" : statusText(due, todayDate);
+                const done = row.is_done;
+                const stat = statusText(due, todayDate);
 
                 return (
                   <button
-                    key={def.key}
+                    key={row.id}
                     type="button"
                     onClick={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
-                      void onToggleDone(p.id, def.key);
+                      void onToggleDone(p.id, row.task_key);
                     }}
                     className={[
                       "inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px]",
@@ -161,11 +159,12 @@ export function PerformanceCard({
                     title="クリックで済/未済を切り替え"
                   >
                     <span className="text-gray-500">{dueLabel}</span>
-                    <span className={done ? "line-through" : ""}>{def.label}</span>
+                    <span className={done ? "line-through" : ""}>{taskLabel(row)}</span>
                     <span className="text-gray-500">({stat})</span>
                   </button>
                 );
               })}
+              {pendingTasks.length > 3 && <span className="text-xs">+{pendingTasks.length - 3}</span>}
             </div>
           )}
 

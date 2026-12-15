@@ -1,3 +1,4 @@
+jest.mock("@/lib/utils/reservations", () => ({ todayJst: () => "2026-05-05" }));
 jest.mock("next/navigation", () => ({ useRouter: () => ({ replace: jest.fn() }), usePathname: () => "/musician/performances", useSearchParams: () => new URLSearchParams() }));
 import { render, screen, fireEvent } from "@testing-library/react";
 import { PerformancesClient } from "../../app/musician/performances/PerformancesClient";

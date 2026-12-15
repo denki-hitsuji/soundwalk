@@ -1,3 +1,4 @@
+jest.mock("@/lib/api/prepTasksAction", () => ({ addPrepTaskAction: jest.fn(), deletePrepTaskAction: jest.fn(), updatePrepTaskDoneAction: jest.fn() }));
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import PerformanceDetailClient from "@/app/musician/performances/[performanceId]/PerformanceDetailClient";
 import { savePerformanceDetailsFullAction } from "@/lib/api/performancesAction";
@@ -43,4 +44,21 @@ it("rejects invalid charge before saving", () => {
   fireEvent.click(screen.getByText("確認事項を保存"));
   expect(savePerformanceDetailsFullAction).not.toHaveBeenCalled();
   expect(screen.getByText(/料金は0〜/)).toBeInTheDocument();
+});
+
+import { addPrepTaskAction, deletePrepTaskAction, updatePrepTaskDoneAction } from "@/lib/api/prepTasksAction";
+import type { PrepTaskRow } from "@/lib/utils/performance";
+it("connects detail checklist callbacks to actions and keeps returned tasks", async () => {
+  const task: PrepTaskRow = { id: "t", performance_id: "p", task_key: "tpl:t", label: "予約開始", due_date: "2026-12-15", act_id: null, is_done: false, done_at: null, done_by_profile_id: null };
+  (updatePrepTaskDoneAction as jest.Mock).mockResolvedValue({ ...task, is_done: true });
+  (addPrepTaskAction as jest.Mock).mockResolvedValue({ ...task, id: "new", label: "告知投稿" });
+  (deletePrepTaskAction as jest.Mock).mockResolvedValue(undefined);
+  const confirm = jest.spyOn(window, "confirm").mockReturnValue(true);
+  render(<PerformanceDetailClient {...props} prepTasks={[task]} prepToday="2026-12-15" />);
+  fireEvent.click(screen.getByRole("checkbox", { name: /予約開始/ }));
+  await waitFor(() => expect(updatePrepTaskDoneAction).toHaveBeenCalledWith({ taskId: "t", nextDone: true }));
+  expect(screen.getByText("1/1 完了")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("項目を追加")); fireEvent.change(screen.getByLabelText("ラベル"), { target: { value: "告知投稿" } }); fireEvent.click(screen.getByRole("button", { name: "追加" }));
+  await screen.findByText("告知投稿"); expect(addPrepTaskAction).toHaveBeenCalledWith("p", "告知投稿", "2026-12-15");
+  fireEvent.click(screen.getByRole("button", { name: "告知投稿を削除" })); await waitFor(() => expect(screen.queryByText("告知投稿")).not.toBeInTheDocument()); expect(deletePrepTaskAction).toHaveBeenCalledWith("new"); confirm.mockRestore();
 });
