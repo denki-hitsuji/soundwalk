@@ -6,7 +6,8 @@ import { useMemo, useState } from "react";
 import { makeSongMemoTemplate } from "@/lib/utils/templates";
 import SongMemoEditor from "@/components/songs/SongMemoEditor";
 import SongAssetsBox from "@/components/songs/SongAssetsBox";
-import { deleteSong, updateSong } from "@/lib/api/songsAction";
+import { deleteSong, updateSong, updateSongAttributesAction } from "@/lib/api/songsAction";
+import { SONG_STATUSES, SONG_KEY_MAX, songStatusLabel, normalizeSongKey, type SongStatus } from "@/lib/utils/songs";
 import type { SongRow } from "@/lib/db/songs";
 import type { ActRow } from "@/lib/utils/acts";
 import { useRef } from "react";
@@ -20,6 +21,36 @@ type Props = {
 export default function SongDetailClient({ songId, song, act }: Props) {
   // props を破壊しないため、表示・編集用のローカル state を持つ
   const [localSong, setLocalSong] = useState<SongRow>(song);
+
+  const [keyDraft, setKeyDraft] = useState(song.song_key ?? "");
+  const [savingAttributes, setSavingAttributes] = useState(false);
+  const attributesBusy = useRef(false);
+  const [attributeError, setAttributeError] = useState<string | null>(null);
+  const [attributeSaved, setAttributeSaved] = useState(false);
+  const saveAttributes = async (status: SongStatus, song_key: string | null) => {
+    if (attributesBusy.current) return;
+    if (status === localSong.status && song_key === localSong.song_key) {
+      setKeyDraft(song_key ?? "");
+      return;
+    }
+    attributesBusy.current = true;
+    setSavingAttributes(true);
+    setAttributeError(null);
+    setAttributeSaved(false);
+    try {
+      const updated = await updateSongAttributesAction(localSong.id, { status, song_key });
+      // 並行して保存されたメモ・タイトルを古いレスポンスで戻さない。
+      setLocalSong(prev => ({ ...prev, status: updated.status, song_key: updated.song_key }));
+      setKeyDraft(updated.song_key ?? "");
+      setAttributeSaved(true);
+    } catch (error) {
+      setKeyDraft(localSong.song_key ?? "");
+      setAttributeError(error instanceof Error ? error.message : "保存に失敗しました");
+    } finally {
+      attributesBusy.current = false;
+      setSavingAttributes(false);
+    }
+  };
 
   const templateText = useMemo(() => makeSongMemoTemplate(), []);
   const initialMemo = useMemo(() => {
@@ -54,7 +85,7 @@ export default function SongDetailClient({ songId, song, act }: Props) {
         ...localSong,
         memo: trimmed ? trimmed : null,
       });
-      setLocalSong(updated);
+      setLocalSong(prev => ({ ...prev, memo: updated.memo }));
       alert("保存しました。");
     } catch (e: any) {
       console.error(e);
@@ -93,7 +124,7 @@ export default function SongDetailClient({ songId, song, act }: Props) {
         ...localSong,
         title: next,
       });
-      setLocalSong(updated);
+      setLocalSong(prev => ({ ...prev, title: updated.title }));
       setIsEditingTitle(false);
       // alert("曲名を更新しました。");
     } catch (e: any) {
@@ -199,6 +230,28 @@ export default function SongDetailClient({ songId, song, act }: Props) {
         </Link>
       </header>
 
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="text-sm text-gray-700">状態
+          <select aria-label="状態" value={localSong.status} disabled={savingAttributes}
+            onChange={e => void saveAttributes(e.target.value as SongStatus, localSong.song_key)}
+            className="ml-2 rounded border px-3 py-2 text-base">
+            {SONG_STATUSES.map(status => <option key={status} value={status}>{songStatusLabel(status)}</option>)}
+          </select>
+        </label>
+        <label className="text-sm text-gray-700">キー
+          <input aria-label="キー" placeholder="例: G / Am / カポ2" maxLength={SONG_KEY_MAX}
+            value={keyDraft} disabled={savingAttributes} onChange={e => setKeyDraft(e.target.value)}
+            onBlur={() => void saveAttributes(localSong.status, normalizeSongKey(keyDraft))}
+            onKeyDown={e => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                e.currentTarget.blur();
+              }
+            }} className="ml-2 rounded border px-3 py-2 text-base" />
+        </label>
+        {attributeError && <p role="alert" className="text-sm text-red-700">{attributeError}</p>}
+        {attributeSaved && <p role="status" className="text-xs text-gray-600">保存しました</p>}
+      </div>
       <section className="rounded-xl border bg-white p-4 shadow-sm space-y-3">
         <SongMemoEditor initialText={initialMemo} onSave={saveMemo} />
         {/* 保存中のUIが欲しければ、SongMemoEditor側が対応していない場合はここに出してもOK */}

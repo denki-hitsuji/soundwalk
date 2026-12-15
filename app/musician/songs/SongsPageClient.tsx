@@ -3,7 +3,8 @@
 
 import { useActFilter } from "@/lib/hooks/useActFilter";
 import { ActFilterBar } from "@/components/acts/ActFilterBar";
-import { buildActColorMap } from "@/lib/utils/actColors";
+import { buildActColorMap, getActColor } from "@/lib/utils/actColors";
+import { SONG_STATUSES, songStatusLabel, filterSongs, sortSongs, type SongStatus, type SongSort } from "@/lib/utils/songs";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ACTS_UPDATED_EVENT } from "@/lib/db/actEvents";
@@ -27,27 +28,47 @@ export default function SongsPageClient({userId, acts, memberActIds } : Props) {
   const [q, setQ] = useState("");
   const [openActIds, setOpenActIds] = useState<Set<string>>(new Set()); // 折り畳み状態
 
-  const songsByActId = useMemo(() => {
-    const map: Record<string, SongRow[]> = {};
-    for (const s of songs) (map[s.act_id] ??= []).push(s);
-    // 各名義内は曲名昇順
-    for (const k of Object.keys(map)) {
-      map[k].sort((a, b) => a.title.localeCompare(b.title, "ja"));
-    }
-    return map;
-  }, [songs]);
-
-  const filteredSongsByActId = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    if (!t) return songsByActId;
-
-    const out: Record<string, SongRow[]> = {};
-    for (const [actId, list] of Object.entries(songsByActId)) {
-      const f = list.filter((s) => s.title.toLowerCase().includes(t));
-      if (f.length) out[actId] = f;
-    }
-    return out;
-  }, [songsByActId, q]);
+  const [view, setView] = useState<{ status: 'all' | SongStatus; sort: SongSort; mode: 'grouped' | 'flat' }>({ status: 'all', sort: 'title', mode: 'grouped' });
+  useEffect(() => {
+    const defaults = { status: 'all', sort: 'title', mode: 'grouped' } as const;
+    let next: typeof view = defaults;
+    try {
+      const saved = JSON.parse(localStorage.getItem(`soundwalk:songs-view:${userId}`) ?? 'null');
+      if (saved && ['all', ...SONG_STATUSES].includes(saved.status) &&
+          ['title', 'newest', 'oldest'].includes(saved.sort) && ['grouped', 'flat'].includes(saved.mode)) next = saved;
+    } catch { /* 壊れた保存値やストレージ禁止でも既定表示を使う。 */ }
+    setView(next);
+  }, [userId]);
+  const changeView = (patch: Partial<typeof view>) => {
+    const next = { ...view, ...patch };
+    setView(next);
+    try {
+      if (userId) localStorage.setItem(`soundwalk:songs-view:${userId}`, JSON.stringify(next));
+    } catch { /* 保存できなくても画面操作は継続する。 */ }
+  };
+  const scopedSongs = songs.filter(s => visibleActs.some(a => a.id === s.act_id));
+  const filteredSongs = sortSongs(filterSongs(scopedSongs, { q, status: view.status }), view.sort);
+  const songsByActId: Record<string, SongRow[]> = {};
+  for (const song of songs) (songsByActId[song.act_id] ??= []).push(song);
+  const filteredSongsByActId: Record<string, SongRow[]> = {};
+  for (const song of filteredSongs) (filteredSongsByActId[song.act_id] ??= []).push(song);
+  const filtering = !!q.trim() || view.status !== 'all';
+  const renderSong = (s: SongRow, showAct = false) => (
+    <li key={s.id}>
+      <Link href={`/musician/songs/${s.id}`} className="block rounded px-2 py-2 hover:bg-gray-50">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-medium">{s.title}</span>
+          {s.song_key && <span className="rounded bg-gray-100 px-2 text-xs text-gray-700">Key: {s.song_key}</span>}
+          {s.status !== 'ready' && <span className="rounded bg-gray-100 px-2 text-xs text-gray-700">{songStatusLabel(s.status)}</span>}
+        </div>
+        {showAct && <div className="flex items-center gap-1 text-xs text-gray-600">
+          <span aria-hidden="true" className={`h-2 w-2 rounded-full ${getActColor(colors, s.act_id).dot}`} />
+          {acts.find(a => a.id === s.act_id)?.name}
+        </div>}
+        {s.memo && <div className="mt-1 text-[11px] text-gray-600 line-clamp-2 whitespace-pre-wrap">{s.memo}</div>}
+      </Link>
+    </li>
+  );
 
   const loadAll = async () => {
     setLoading(true);
@@ -154,7 +175,7 @@ export default function SongsPageClient({userId, acts, memberActIds } : Props) {
     );
   }
 
-  const hasAny = !q.trim() || visibleActs.some(a => (filteredSongsByActId[a.id] ?? []).length > 0);
+  const hasAny = !filtering || filteredSongs.length > 0;
 
   return (
     <main className="space-y-4 max-w-4xl">
@@ -162,7 +183,7 @@ export default function SongsPageClient({userId, acts, memberActIds } : Props) {
         <div>
           <h1 className="text-xl font-bold">曲目</h1>
           <p className="text-xs text-gray-600 mt-1">
-            一覧は探す場所。メモは曲詳細で集中して書けます。
+            一覧は探す場所。キー・状態・メモは曲詳細で編集できます。
           </p>
         </div>
 
@@ -181,15 +202,34 @@ export default function SongsPageClient({userId, acts, memberActIds } : Props) {
       </header>
 
       <ActFilterBar acts={acts} selectedActId={actId} onChange={setActId} colors={colors} />
+      <div role="group" aria-label="状態で絞り込み" className="flex gap-2 overflow-x-auto py-2">
+        {(['all', ...SONG_STATUSES] as const).map(status => (
+          <button key={status} type="button" aria-pressed={view.status === status} onClick={() => changeView({ status })}
+            className={`shrink-0 rounded-full border px-3 py-1.5 text-sm text-gray-800 ${view.status === status ? 'bg-gray-100 border-gray-600 font-bold ring-1 ring-current' : 'bg-white border-gray-300'}`}>
+            {status === 'all' ? 'すべて' : songStatusLabel(status)} ({scopedSongs.filter(s => status === 'all' || s.status === status).length})
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-3">
+        <select aria-label="並べ替え" value={view.sort} onChange={e => changeView({ sort: e.target.value as SongSort })} className="rounded border px-3 py-2 text-sm">
+          <option value="title">曲名順</option><option value="newest">新しい順</option><option value="oldest">古い順</option>
+        </select>
+        <div role="group" aria-label="表示" className="flex gap-2">
+          {(['grouped', 'flat'] as const).map(mode => <button key={mode} type="button" aria-pressed={view.mode === mode}
+            onClick={() => changeView({ mode })} className={`rounded border px-3 py-2 text-sm ${view.mode === mode ? 'bg-gray-100 font-bold' : 'bg-white'}`}>
+            {mode === 'grouped' ? '名義ごと' : 'まとめて'}
+          </button>)}
+        </div>
+      </div>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="曲名で検索"
+          placeholder="曲名・メモで検索"
           className="w-full sm:flex-1 rounded border px-3 py-2 text-sm"
         />
 
-        <div className="flex flex-wrap gap-2">
+        {view.mode === "grouped" && <div className="flex flex-wrap gap-2">
           <button
             type="button"
             onClick={expandAll}
@@ -204,13 +244,16 @@ export default function SongsPageClient({userId, acts, memberActIds } : Props) {
           >
             全部たたむ
           </button>
-        </div>
+        </div>}
       </div>
 
+      {view.mode === "flat" && <p className="text-sm text-gray-600">全 {filteredSongs.length} 曲</p>}
       {!hasAny ? (
         <div className="rounded border bg-white p-4 text-sm text-gray-600">
           該当する曲がありません。
         </div>
+      ) : view.mode === "flat" ? (
+        <ul className="rounded-xl border bg-white p-4 space-y-1">{filteredSongs.map(s => renderSong(s, true))}</ul>
       ) : (
         <div className="space-y-3">
           {visibleActs.map((act) => {
@@ -220,7 +263,7 @@ export default function SongsPageClient({userId, acts, memberActIds } : Props) {
             const open = actId === act.id || openActIds.has(act.id);
 
             // 検索時：ヒット0の名義は非表示（スクロール量削減）
-            const searching = q.trim().length > 0;
+            const searching = filtering;
             if (searching && list.length === 0) return null;
 
             return (
@@ -245,24 +288,7 @@ export default function SongsPageClient({userId, acts, memberActIds } : Props) {
                       <div className="text-sm text-gray-600">まだ曲が登録されていません。</div>
                     ) : (
                       <ul className="space-y-1">
-                        {list.map((s) => (
-                          <li key={s.id}>
-                            <Link
-                              href={`/musician/songs/${s.id}`}
-                              className="block rounded px-2 py-2 hover:bg-gray-50"
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <div className="text-sm font-medium truncate">{s.title}</div>
-                                <span className="text-[11px] text-gray-400 shrink-0">詳細</span>
-                              </div>
-                              {s.memo && (
-                                <div className="mt-1 text-[11px] text-gray-600 line-clamp-2 whitespace-pre-wrap">
-                                  {s.memo}
-                                </div>
-                              )}
-                            </Link>
-                          </li>
-                        ))}
+                        {list.map(s => renderSong(s))}
                       </ul>
                     )}
 

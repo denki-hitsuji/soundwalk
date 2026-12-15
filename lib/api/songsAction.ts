@@ -1,8 +1,9 @@
 "use server";
 
+import { SONG_STATUSES, normalizeSongKey, validateSongKey, type SongStatus } from "@/lib/utils/songs";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { addSongDb, deleteSongDb, updateSongDb } from "@/lib/db/songs";
+import { addSongDb, deleteSongDb, updateSongDb, updateSongAttributesDb } from "@/lib/db/songs";
 import type { SongRow } from "@/lib/db/songs";
 
 function assertNonEmpty(name: string, v: unknown): string {
@@ -67,4 +68,16 @@ export async function addSongAction(actId: string, title: string): Promise<SongR
 
   // 念のため、RSC境界で安全なプレーン化
   return JSON.parse(JSON.stringify(row)) as SongRow;
+}
+
+export async function updateSongAttributesAction(songId: string, attributes: { status: SongStatus; song_key: string | null }): Promise<SongRow> {
+  const id = assertNonEmpty("songId", songId);
+  if (!SONG_STATUSES.includes(attributes.status)) throw new Error("状態が不正です");
+  if (attributes.song_key !== null && typeof attributes.song_key !== "string") throw new Error("キーが不正です");
+  const song_key = normalizeSongKey(attributes.song_key ?? "");
+  const error = validateSongKey(song_key);
+  if (error) throw new Error(error);
+  const row = await updateSongAttributesDb(id, { status: attributes.status, song_key });
+  revalidatePath("/musician/songs");
+  return row;
 }

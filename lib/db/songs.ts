@@ -4,7 +4,10 @@ import "server-only"
 import { getCurrentUser } from "../auth/session.server";
 import { createSupabaseServerClient } from "../supabase/server";
 import { getMyActs } from "@/lib/api/acts";
+import type { SongStatus } from "@/lib/utils/songs";
 export type SongRow = {
+  status: SongStatus;
+  song_key: string | null;
   id: string;
   act_id: string;
   title: string;
@@ -40,7 +43,7 @@ export async function getMySongsDb(actId: string) {
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("act_songs")
-    .select("id, title, act_id, created_at")
+    .select("id, title, act_id, created_at, memo, status, song_key")
     .eq("act_id", actId)
     .order("created_at", { ascending: false })
 
@@ -78,10 +81,11 @@ export async function getSongByIdDb(songId: string) {
     .from("act_songs")
     .select("*")
     .eq("id", songId)
-    .single();
+    .maybeSingle();
 
+  if (error?.code === "22P02") return null;
   if (error) throw error;
-  return data as SongRow;
+  return data as SongRow | null;
 }
 
 export async function addSongDb(actId: string, title: string) {
@@ -107,7 +111,7 @@ export async function updateSongDb(song: SongRow) {
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase
     .from("act_songs")
-    .update(song)
+    .update({ title: song.title, memo: song.memo })
     .eq("id", song.id);
   if (error) throw error;
   return song;
@@ -120,13 +124,24 @@ export async function deleteSongDb(songId: string) {
 }
 
 export async function getSongsByActIdsDb(actIds: string[]) {
+  if (actIds.length === 0) return [];
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("act_songs")
-    .select("id, act_id, title, created_at")
+    .select("id, act_id, title, created_at, memo, status, song_key")
     .in("act_id", actIds)
     .order("created_at", { ascending: false });
 
   if (error) throw error;
   return data as SongRow[] ?? [];
+}
+
+export async function updateSongAttributesDb(songId: string, attributes: Pick<SongRow, "status" | "song_key">): Promise<SongRow> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.from("act_songs")
+    .update({ status: attributes.status, song_key: attributes.song_key })
+    .eq("id", songId).select("*").maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error("曲を変更する権限がありません");
+  return data as SongRow;
 }

@@ -240,6 +240,8 @@ export type Database = {
           act_id: string
           created_at: string
           id: string
+          status: string
+          song_key: string | null
           memo: string | null
           title: string
         }
@@ -247,6 +249,8 @@ export type Database = {
           act_id: string
           created_at?: string
           id?: string
+          status?: string
+          song_key?: string | null
           memo?: string | null
           title: string
         }
@@ -254,6 +258,8 @@ export type Database = {
           act_id?: string
           created_at?: string
           id?: string
+          status?: string
+          song_key?: string | null
           memo?: string | null
           title?: string
         }

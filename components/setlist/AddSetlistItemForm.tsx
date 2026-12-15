@@ -98,9 +98,9 @@ export function AddSetlistItemForm({ performanceId, setlistId, actSongs }: Props
             className="w-full border rounded px-2 py-1.5 text-sm"
           >
             <option value="">曲を選択...</option>
-            {actSongs.map((song) => (
+            {[...actSongs].sort((a, b) => Number(a.status === "shelved") - Number(b.status === "shelved")).map((song) => (
               <option key={song.id} value={song.id}>
-                {song.title}
+                {song.title}{song.song_key ? `（${song.song_key}）` : ""}
               </option>
             ))}
           </select>
