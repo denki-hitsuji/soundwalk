@@ -11,6 +11,37 @@ export type PublicReservationTarget = {
   charge: number | null; reservation_enabled: boolean; status: string | null;
 };
 
+export async function getReservationNotificationRecipientsDb(performanceId: string): Promise<string[]> {
+  const db = createSupabaseServiceClient();
+  const { data: performance, error } = await db.from('musician_performances').select('profile_id, act_id').eq('id', performanceId).maybeSingle();
+  if (error) throw error;
+  if (!performance) return [];
+  // can_manage_performance_reservations と同じ範囲に通知する。
+  const profileIds = new Set<string>();
+  if (performance.profile_id) profileIds.add(performance.profile_id);
+  if (performance.act_id) {
+    const { data: members, error: membersError } = await db.from('act_members').select('profile_id').eq('act_id', performance.act_id).eq('status', 'active');
+    if (membersError) throw membersError;
+    for (const member of members ?? []) if (member.profile_id) profileIds.add(member.profile_id);
+    const { data: act, error: actError } = await db.from('acts').select('owner_profile_id').eq('id', performance.act_id).maybeSingle();
+    if (actError) throw actError;
+    if (act?.owner_profile_id) profileIds.add(act.owner_profile_id);
+  }
+  const emails = new Map<string, string>();
+  for (const profileId of profileIds) {
+    try {
+      const { data, error: userError } = await db.auth.admin.getUserById(profileId);
+      if (userError) throw userError;
+      const email = data.user?.email;
+      if (email && !emails.has(email.toLowerCase())) emails.set(email.toLowerCase(), email);
+    } catch {
+      // 例外にメールが含まれ得るため固定文のみ記録し、他の宛先への通知を継続する。
+      console.error('Reservation notification recipient lookup failed');
+    }
+  }
+  return [...emails.values()];
+}
+
 export async function getPublicReservationTargetDb(slug: string, performanceId: string): Promise<PublicReservationTarget | null> {
   const db = createSupabaseServiceClient();
   const { data: page, error: pageError } = await db.from('act_public_pages').select('act_id').eq('slug', slug).eq('is_public', true).maybeSingle();

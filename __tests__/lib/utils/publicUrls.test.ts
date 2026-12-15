@@ -1,4 +1,10 @@
-import { normalizeOrigin, buildBandPageUrl, buildReservationUrl } from "@/lib/utils/publicUrls";
+import { normalizeOrigin, buildBandPageUrl, buildReservationUrl, buildPerformanceManageUrl } from "@/lib/utils/publicUrls";
+
+it('builds a management URL with normalized origin or omits it without origin', () => {
+  expect(buildPerformanceManageUrl('https://example.com///', 'p')).toBe('https://example.com/musician/performances/p');
+  expect(buildPerformanceManageUrl('', 'p')).toBe('');
+  expect(buildPerformanceManageUrl('https://example.com', '')).toBe('');
+});
 
 it("removes trailing slashes and encodes the slug", () => {
   expect(normalizeOrigin("https://example.com///")).toBe("https://example.com");
