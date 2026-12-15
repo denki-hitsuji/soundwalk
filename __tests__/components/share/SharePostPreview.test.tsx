@@ -14,6 +14,34 @@ it("copies and shares the edited text on X and LINE", async () => {
     expect(new URL(href).searchParams.get("text")).toBe(edited);
   }
 });
+const setDevice = (userAgent: string, maxTouchPoints = 0) => {
+  Object.defineProperty(navigator, "userAgent", { configurable: true, value: userAgent });
+  Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, value: maxTouchPoints });
+};
+it("opens the LINE app share URL with the text on mobile", () => {
+  setDevice("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)");
+  const writeText = jest.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  render(<SharePostPreview text={"告知\nhttps://example.com/a?b=1"} />);
+  const link = screen.getByRole("link", { name: "LINE で共有" });
+  expect(link.getAttribute("href")).toBe("https://line.me/R/share?text=" + encodeURIComponent("告知\nhttps://example.com/a?b=1"));
+  // リンクの既定動作を止めない（LINEアプリが開く）
+  expect(fireEvent.click(link)).toBe(true);
+  expect(writeText).not.toHaveBeenCalled();
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+});
+it("copies the text and explains instead of navigating on PC", async () => {
+  setDevice("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)");
+  const writeText = jest.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  render(<SharePostPreview text="自動生成" />);
+  fireEvent.change(screen.getByLabelText("告知文"), { target: { value: "編集後" } });
+  expect(fireEvent.click(screen.getByRole("link", { name: "LINE で共有" }))).toBe(false);
+  await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("LINEに貼り付けてください"));
+  expect(writeText).toHaveBeenCalledWith("編集後");
+  fireEvent.change(screen.getByLabelText("告知文"), { target: { value: "さらに編集" } });
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+});
 it("follows generated text until edited, retains edits and resets to latest text", () => {
   const { rerender } = render(<SharePostPreview text="最初" />);
   const input = screen.getByRole("textbox", { name: "告知文" });

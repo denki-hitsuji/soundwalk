@@ -2,6 +2,7 @@
 
 import { useState, useCallback } from "react";
 import { countXLength } from "@/lib/utils/xLength";
+import { isMobileDevice } from "@/lib/utils/device";
 
 type Props = {
   text: string;
@@ -50,7 +51,19 @@ export function SharePostPreview({ text, title = "SNS告知文", bare = false }:
   }, [currentText]);
 
   const xUrl = `https://x.com/intent/tweet?text=${encodeURIComponent(currentText)}`;
-  const lineUrl = `https://social-plugins.line.me/lineit/share?url=&text=${encodeURIComponent(currentText)}`;
+  // テキストを渡せるのはスマホのLINEアプリ向けURLだけ（PCのLINEは非対応）。
+  const lineUrl = `https://line.me/R/share?text=${encodeURIComponent(currentText)}`;
+  const [lineNotice, setLineNotice] = useState("");
+
+  const handleLineClick = async (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (isMobileDevice(navigator.userAgent, navigator.maxTouchPoints ?? 0)) return;
+    // PCでは本文を渡す手段がないので、コピーして貼り付けてもらう。
+    e.preventDefault();
+    const ok = await copyToClipboard(currentText);
+    setLineNotice(ok
+      ? "PCのLINEには本文を直接渡せないため、告知文をコピーしました。LINEに貼り付けてください"
+      : "コピーできませんでした。告知文を選択してコピーしてください");
+  };
 
   const content = (
     <>
@@ -60,7 +73,7 @@ export function SharePostPreview({ text, title = "SNS告知文", bare = false }:
         <textarea
           aria-label="告知文"
           value={currentText}
-          onChange={(e) => { setDraft(e.target.value); setCopied(false); }}
+          onChange={(e) => { setDraft(e.target.value); setCopied(false); setLineNotice(""); }}
           rows={Math.max(4, currentText.split("\n").length)}
           className="w-full resize-y text-sm text-gray-800 font-sans leading-relaxed"
         />
@@ -93,6 +106,7 @@ export function SharePostPreview({ text, title = "SNS告知文", bare = false }:
 
         <a
           href={lineUrl}
+          onClick={(e) => void handleLineClick(e)}
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex items-center rounded border border-green-400 bg-white px-3 py-1.5 text-xs font-medium text-green-700 hover:bg-green-50"
@@ -100,6 +114,7 @@ export function SharePostPreview({ text, title = "SNS告知文", bare = false }:
           LINE で共有
         </a>
       </div>
+      {lineNotice && <p role="status" className="text-xs text-gray-600">{lineNotice}</p>}
     </>
   );
 
