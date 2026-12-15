@@ -511,6 +511,7 @@ export type Database = {
       }
       musician_performances: {
         Row: {
+          reservation_enabled: boolean
           act_id: string | null
           booking_id: string | null
           created_at: string | null
@@ -529,6 +530,7 @@ export type Database = {
           venue_name: string | null
         }
         Insert: {
+          reservation_enabled?: boolean
           act_id?: string | null
           booking_id?: string | null
           created_at?: string | null
@@ -547,6 +549,7 @@ export type Database = {
           venue_name?: string | null
         }
         Update: {
+          reservation_enabled?: boolean
           act_id?: string | null
           booking_id?: string | null
           created_at?: string | null
@@ -591,6 +594,47 @@ export type Database = {
             columns: ["venue_id"]
             isOneToOne: false
             referencedRelation: "venues"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      performance_reservations: {
+        Row: {
+          id: string
+          performance_id: string
+          name: string
+          party_size: number
+          email: string | null
+          message: string | null
+          status: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          performance_id: string
+          name: string
+          party_size: number
+          email?: string | null
+          message?: string | null
+          status?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          performance_id?: string
+          name?: string
+          party_size?: number
+          email?: string | null
+          message?: string | null
+          status?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "performance_reservations_performance_id_fkey"
+            columns: ["performance_id"]
+            isOneToOne: false
+            referencedRelation: "musician_performances"
             referencedColumns: ["id"]
           },
         ]
@@ -1213,6 +1257,10 @@ export type Database = {
       }
     }
     Functions: {
+      can_manage_performance_reservations: {
+        Args: { target_id: string }
+        Returns: boolean
+      }
       accept_act_invite: {
         Args: { p_token: string }
         Returns: {

@@ -1,6 +1,8 @@
 // app/bands/[slug]/page.tsx
+import Link from "next/link";
+import { isReservationOpen, todayJst } from "@/lib/utils/reservations";
 import { notFound } from "next/navigation";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getBandPublicPageDb } from "@/lib/db/bandPublicPages";
 import { fmtDateWithDay, fmtTime, fmtCharge } from "@/lib/utils/format";
 
 export const revalidate = 300; // 5分
@@ -16,6 +18,7 @@ type Payload = {
         profile_link_url: string | null;
         performances: Array<{
             performance_id: string;
+            reservation_enabled?: boolean;
             event_date: string;
             venue_name: string;
             event_title: string | null;
@@ -27,7 +30,7 @@ type Payload = {
     };
 };
 
-function PerformanceCard({ x }: { x: Payload["payload"]["performances"][number] }) {
+function PerformanceCard({ x, slug }: { slug: string; x: Payload["payload"]["performances"][number] }) {
     const date = fmtDateWithDay(x.event_date);
     const open = fmtTime(x.open_time);
     const start = fmtTime(x.start_time);
@@ -44,6 +47,7 @@ function PerformanceCard({ x }: { x: Payload["payload"]["performances"][number] 
                 <div className="text-sm font-medium text-gray-800">{x.event_title}</div>
             )}
 
+            {isReservationOpen(x, todayJst()) && <Link className="inline-flex rounded bg-blue-700 px-3 py-2 text-sm text-white" href={`/bands/${encodeURIComponent(slug)}/reserve/${x.performance_id}`}>予約する</Link>}
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500">
                 {open && <span>OPEN {open}</span>}
                 {start && <span>START {start}</span>}
@@ -55,24 +59,14 @@ function PerformanceCard({ x }: { x: Payload["payload"]["performances"][number] 
 }
 
 export default async function BandPublicPage({ params }: { params: Promise<{ slug: string }> }) {
-    const supabase = await createSupabaseServerClient();
     const { slug } = await params;
-    const { data, error } = await supabase
-        .from("v_act_public_page_payload")
-        .select("*")
-        .eq("slug", slug)
-        .maybeSingle();
-
-    if (error) {
-        console.error("public page load error", error);
-        notFound();
-    }
+    const data = await getBandPublicPageDb(slug);
     if (!data) notFound();
 
     const p = (data as unknown as Payload).payload;
 
     // 未来・過去に分割
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayJst();
     const futurePerformances = p.performances
         .filter((x) => x.event_date >= today)
         .sort((a, b) => a.event_date.localeCompare(b.event_date));
@@ -124,7 +118,7 @@ export default async function BandPublicPage({ params }: { params: Promise<{ slu
                 ) : (
                     <div className="space-y-3">
                         {futurePerformances.map((x) => (
-                            <PerformanceCard key={x.performance_id} x={x} />
+                            <PerformanceCard key={x.performance_id} x={x} slug={slug} />
                         ))}
                     </div>
                 )}
@@ -139,7 +133,7 @@ export default async function BandPublicPage({ params }: { params: Promise<{ slu
                         </summary>
                         <div className="mt-3 space-y-3">
                             {pastPerformances.map((x) => (
-                                <PerformanceCard key={x.performance_id} x={x} />
+                                <PerformanceCard key={x.performance_id} x={x} slug={slug} />
                             ))}
                         </div>
                     </details>

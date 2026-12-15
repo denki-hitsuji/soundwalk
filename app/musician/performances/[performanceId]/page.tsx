@@ -1,19 +1,20 @@
+import { getReservationSettingsDb, getReservationsForPerformanceDb } from "@/lib/db/reservations";
 // app/musician/performances/[performanceId]/page.tsx
 import { getCurrentUser } from "@/lib/auth/session.server";
 import PerformanceDetailClient from "./PerformanceDetailClient";
 import { getMyOwnerVenues } from "@/lib/api/venues";
-import { getMyPerformancesDb } from "@/lib/db/performances";
-import { EventRow } from "@/lib/utils/events";
+import type { AttachmentRow } from "@/lib/utils/acts";
+import { toPerformanceRowPlain } from "@/lib/utils/performance";
 import { getEventActs, getEventById } from "@/lib/api/events";
 import { getActById, getAllActs } from "@/lib/api/acts";
-import { getDetailsForPerformance, getDetailsMapForPerformance, getDetailsMapForPerformances, getMyPerformanceById, getPerformanceAttachments, getPerformanceMessages } from "@/lib/api/performances";
+import { getDetailsForPerformance, getMyPerformanceById, getPerformanceAttachments, getPerformanceMessages } from "@/lib/api/performances";
 import { getSetlistByPerformanceId, getSetlistItems } from "@/lib/api/setlistsAction";
 import { getSongsByActIdsDb } from "@/lib/db/songs";
 import { getEventAttachmentsDb } from "@/lib/db/eventAttachments";
 import { getRehearsalsForPerformance } from "@/lib/api/rehearsals";
 
 export default async function PerformanceDetailPage({ params }: {
-  params: { performanceId: string }
+  params: Promise<{ performanceId: string }>
 }) {
   const p = await params;
   const performanceId = p.performanceId;
@@ -28,9 +29,8 @@ export default async function PerformanceDetailPage({ params }: {
 
   // performance
   // console.log(performanceId); 
-  const perfs = await getMyPerformancesDb();
-  // console.log(JSON.stringify(perfs));
-  const perf = perfs.data.find(p => p.id === performanceId );
+  // 名義未設定の公演も表示し、予約に公開ページが必要なことを案内する。
+  const perf = await getMyPerformanceById({ performanceId });
   // console.log(JSON.stringify(perf));
 
   if (!perf) {
@@ -43,10 +43,10 @@ export default async function PerformanceDetailPage({ params }: {
 
   // event（ある場合のみ）
   // console.log("getting event");
-  let event = perf.event_id? await getEventById(perf?.event_id) : null;
+  const event = perf.event_id? await getEventById(perf?.event_id) : null;
   // console.log(event);
   // act（ある場合のみ）
-  let act: any = await getActById(perf.act_id! );
+  const act = perf.act_id ? await getActById(perf.act_id) : null;
   // console.log(act);
 
   // details（無ければnull）
@@ -84,19 +84,25 @@ export default async function PerformanceDetailPage({ params }: {
       ? await getRehearsalsForPerformance(performanceId, perf.act_id, perf.event_date)
       : [];
 
+  const [reservationSettings, reservations] = await Promise.all([
+    getReservationSettingsDb(performanceId), getReservationsForPerformanceDb(performanceId),
+  ]);
+
   return (
     <PerformanceDetailClient
+      reservationSettings={reservationSettings}
+      reservations={reservations}
       performanceId={performanceId}
       currentProfileId={currentProfileId}
-      performance={perf as any}
-      act={act as any}
+      performance={toPerformanceRowPlain(perf)}
+      act={act}
       event={await event}
       venues={venues}
-      details={(details ?? null) as any}
-      attachments={(attachments ?? []) as any}
-      messages={(messages ?? []) as any}
-      open_time={(perf.open_time ?? null) as any}
-      start_time={(perf.start_time ?? null) as any}
+      details={details ?? null}
+      attachments={(attachments ?? []).map(row => ({ ...row, performance_id: performanceId })) as AttachmentRow[]}
+      messages={messages ?? []}
+      open_time={perf.open_time ?? null}
+      start_time={perf.start_time ?? null}
       setlist={setlist}
       setlistItems={setlistItems}
       actSongs={actSongs}

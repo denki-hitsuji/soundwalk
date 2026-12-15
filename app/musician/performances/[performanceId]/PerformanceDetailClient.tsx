@@ -1,5 +1,8 @@
 "use client";
 
+import { ReservationManager } from "@/components/reservations/ReservationManager";
+import type { ReservationRow } from "@/lib/utils/reservations";
+import { cancelReservationAction, restoreReservationAction, setReservationEnabledAction, getReservationsForPerformanceAction } from "@/lib/api/reservationsAction";
 import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -37,6 +40,8 @@ import { buildEventPost } from "@/lib/utils/buildEventPost";
 import { SharePostPreview } from "@/components/share/SharePostPreview";
 
 export default function PerformanceDetailClient(props: {
+  reservationSettings: { slug: string | null; enabled: boolean };
+  reservations: ReservationRow[];
   performanceId: string;
   currentProfileId: string | null;
   performance: PerformanceRow;
@@ -56,6 +61,8 @@ export default function PerformanceDetailClient(props: {
   rehearsals: RehearsalRow[];
 }) {
   const router = useRouter();
+  const [reservationEnabled, setReservationEnabled] = useState(props.reservationSettings.enabled);
+  const [reservations, setReservations] = useState(props.reservations);
 
   const { performanceId, act, event, venues, currentProfileId } = props;
 
@@ -236,8 +243,8 @@ export default function PerformanceDetailClient(props: {
       }
 
       router.refresh();
-    } catch (e: any) {
-      alert(e?.message ?? "保存に失敗しました。");
+    } catch (e: unknown) {
+      alert((e && typeof e === "object" && "message" in e ? String(e.message) : null) ?? "保存に失敗しました。");
     } finally {
       setSavingDetails(false);
     }
@@ -266,8 +273,8 @@ export default function PerformanceDetailClient(props: {
 
       await uploadPerformanceFlyerAction(fd);
       router.refresh();
-    } catch (e: any) {
-      alert(e?.message ?? "アップロードに失敗しました。");
+    } catch (e: unknown) {
+      alert((e && typeof e === "object" && "message" in e ? String(e.message) : null) ?? "アップロードに失敗しました。");
     } finally {
       setUploading(false);
     }
@@ -283,8 +290,8 @@ export default function PerformanceDetailClient(props: {
         attachmentId: att.id,
       });
       router.refresh();
-    } catch (e: any) {
-      alert(e?.message ?? "削除に失敗しました。");
+    } catch (e: unknown) {
+      alert((e && typeof e === "object" && "message" in e ? String(e.message) : null) ?? "削除に失敗しました。");
     }
   };
 
@@ -335,8 +342,8 @@ export default function PerformanceDetailClient(props: {
       });
       setNewMessage("");
       router.refresh();
-    } catch (e: any) {
-      alert(e?.message ?? "保存に失敗しました（message）。");
+    } catch (e: unknown) {
+      alert((e && typeof e === "object" && "message" in e ? String(e.message) : null) ?? "保存に失敗しました（message）。");
     } finally {
       setPosting(false);
     }
@@ -359,8 +366,8 @@ export default function PerformanceDetailClient(props: {
       });
       setEditingMessageId(null);
       router.refresh();
-    } catch (e: any) {
-      alert(e?.message ?? "編集に失敗しました。");
+    } catch (e: unknown) {
+      alert((e && typeof e === "object" && "message" in e ? String(e.message) : null) ?? "編集に失敗しました。");
     } finally {
       setSavingEdit(false);
     }
@@ -373,8 +380,8 @@ export default function PerformanceDetailClient(props: {
     try {
       await deletePerformanceMessageAction({ messageId });
       router.refresh();
-    } catch (e: any) {
-      alert(e?.message ?? "削除に失敗しました。");
+    } catch (e: unknown) {
+      alert((e && typeof e === "object" && "message" in e ? String(e.message) : null) ?? "削除に失敗しました。");
     } finally {
       setDeletingMessageId(null);
     }
@@ -402,8 +409,8 @@ export default function PerformanceDetailClient(props: {
       });
       alert("受諾しました。");
       router.refresh();
-    } catch (e: any) {
-      alert(e?.message ?? "受諾に失敗しました。");
+    } catch (e: unknown) {
+      alert((e && typeof e === "object" && "message" in e ? String(e.message) : null) ?? "受諾に失敗しました。");
     } finally {
       setAccepting(false);
     }
@@ -431,8 +438,8 @@ export default function PerformanceDetailClient(props: {
       });
       alert("辞退しました。");
       router.refresh();
-    } catch (e: any) {
-      alert(e?.message ?? "辞退に失敗しました。");
+    } catch (e: unknown) {
+      alert((e && typeof e === "object" && "message" in e ? String(e.message) : null) ?? "辞退に失敗しました。");
     } finally {
       setWithdrawing(false);
     }
@@ -454,13 +461,13 @@ export default function PerformanceDetailClient(props: {
     setDeleting(true);
     try {
         await deletePersonalPerformanceAction({ performanceId });
-      } catch (e: any) {
+      } catch (e: unknown) {
           // redirect() は内部的に例外を投げるので、ここに来ることがある
-          if (typeof e?.digest === "string" && e.digest.startsWith("NEXT_REDIRECT")) {
+          if (e && typeof e === "object" && "digest" in e && typeof e.digest === "string" && e.digest.startsWith("NEXT_REDIRECT")) {
             alert("削除しました。");
             return; // 何もしない
           }
-          alert(e?.message ?? "削除に失敗しました。");
+          alert((e && typeof e === "object" && "message" in e ? String(e.message) : null) ?? "削除に失敗しました。");
       } finally {
           setDeleting(false);
       }
@@ -469,6 +476,22 @@ export default function PerformanceDetailClient(props: {
   // --- UIは現状ほぼそのまま（props.attachments/messages をそのまま使う） ---
   return (
     <main className="space-y-6">
+      <ReservationManager
+        performanceId={performanceId}
+        slug={props.reservationSettings.slug}
+        enabled={reservationEnabled}
+        canEditEnabled={currentProfileId === props.performance.profile_id}
+        reservations={reservations}
+        onSetEnabled={async enabled => {
+          await setReservationEnabledAction(performanceId, enabled);
+          setReservationEnabled(enabled);
+        }}
+        onSetStatus={async (id, status) => {
+          if (status === "active") await restoreReservationAction(id);
+          else await cancelReservationAction(id);
+          setReservations(await getReservationsForPerformanceAction(performanceId));
+        }}
+      />
       <section className="rounded-xl border bg-white px-4 py-3 shadow-sm">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -636,7 +659,7 @@ export default function PerformanceDetailClient(props: {
           className="mt-1 w-full rounded border bg-white px-2 py-1 text-sm disabled:bg-gray-50"
           value={performance.open_time ?? ""}
           disabled={!!performance.event_id} // ←仕様通り：イベント紐づきは編集不可
-          onChange={(e) => {
+          onChange={() => {
             // あなたの改修済みロジックに合わせて
           }}
         />
@@ -649,7 +672,7 @@ export default function PerformanceDetailClient(props: {
           className="mt-1 w-full rounded border bg-white px-2 py-1 text-sm disabled:bg-gray-50"
           value={performance.start_time ?? ""}
           disabled={!!performance.event_id}
-          onChange={(e) => {
+          onChange={() => {
             // あなたの改修済みロジックに合わせて
           }}
         />
