@@ -67,8 +67,12 @@ export function CalendarImportClient({ userId, initialRange }: { userId: string;
       setScan(nextScan);
       setRegistrations(null);
       try { sessionStorage.setItem(cacheKey, JSON.stringify(nextScan)); } catch { /* 容量不足でも取得した一覧は表示する。 */ }
-      window.history.replaceState(null, "", calendarImportPath(range));
-      const rows = await getCalendarRegistrationsAction(range);
+      // URLの書き換えは必ず登録状況の取得が終わってから行う。
+      // Server Action の完了直後に replaceState し、続けて別の Server Action を呼ぶと、
+      // Next.js (16.1.1) のルーター内部の待ち行列から後続の呼び出しが外れ、Promise が永久に返らない。
+      let rows: CalendarRegistration[];
+      try { rows = await getCalendarRegistrationsAction(range); }
+      finally { window.history.replaceState(null, "", calendarImportPath(range)); }
       if (request === registrationRequest.current) setRegistrations(rows);
     } catch (e) {
       setError(e instanceof Error ? e.message : "取得に失敗しました。再試行してください。");

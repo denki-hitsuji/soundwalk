@@ -95,3 +95,42 @@ it("retains the existing account results when account selection is canceled", as
   expect(JSON.parse(sessionStorage.getItem(cacheKey)!)).toMatchObject({ calendarName: "account-A" });
   expect(screen.getByRole("link", { name: "未登録ライブ" })).toBeInTheDocument();
 });
+
+// Server Action 完了直後に replaceState → 別の Server Action と続けると、Next.js のルーターが
+// 後続の呼び出しを取りこぼし「取得中…」のまま止まる。URLの書き換えは登録状況の取得後に行う。
+describe("URL rewrite ordering after a scan", () => {
+  let replaceState: jest.SpyInstance;
+  beforeEach(() => {
+    replaceState = jest.spyOn(window.history, "replaceState").mockImplementation(() => {});
+    (requestCalendarToken as jest.Mock).mockResolvedValue({ token: "token", expiresAt: Date.now() + 3600000 });
+    (scanCalendarAction as jest.Mock).mockResolvedValue({ needsConnection: false, events, calendarName: "account" });
+  });
+  afterEach(() => replaceState.mockRestore());
+
+  it("rewrites the URL only after the registrations request has settled", async () => {
+    let resolveRows!: (rows: unknown[]) => void;
+    getRegistrations.mockReturnValueOnce(new Promise(resolve => { resolveRows = resolve; }));
+    render(<CalendarImportClient userId="user2" initialRange={range} />);
+    fireEvent.click(screen.getByText("load Google"));
+    fireEvent.click(screen.getByText("カレンダーを走査"));
+    await waitFor(() => expect(getRegistrations).toHaveBeenCalledTimes(1));
+    expect(screen.getByText("取得中…")).toBeInTheDocument();
+    expect(replaceState).not.toHaveBeenCalled();
+    const { act } = await import("@testing-library/react");
+    await act(async () => { resolveRows([]); });
+    await screen.findByRole("link", { name: "未登録ライブ" });
+    expect(replaceState).toHaveBeenCalledWith(null, "", calendarImportPath(range));
+    expect(screen.getByText("カレンダーを走査")).toBeEnabled();
+  });
+
+  it("still rewrites the URL and releases the button when the registrations request fails", async () => {
+    getRegistrations.mockRejectedValueOnce(new Error("DB failure"));
+    render(<CalendarImportClient userId="user2" initialRange={range} />);
+    fireEvent.click(screen.getByText("load Google"));
+    fireEvent.click(screen.getByText("カレンダーを走査"));
+    await screen.findByRole("alert");
+    expect(replaceState).toHaveBeenCalledWith(null, "", calendarImportPath(range));
+    expect(screen.getByText("カレンダーを走査")).toBeEnabled();
+    expect(screen.queryByRole("link", { name: "未登録ライブ" })).not.toBeInTheDocument();
+  });
+});
