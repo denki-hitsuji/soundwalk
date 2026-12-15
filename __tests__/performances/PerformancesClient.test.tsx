@@ -1,3 +1,4 @@
+jest.mock("next/navigation", () => ({ useRouter: () => ({ replace: jest.fn() }), usePathname: () => "/musician/performances", useSearchParams: () => new URLSearchParams() }));
 import { render, screen, fireEvent } from "@testing-library/react";
 import { PerformancesClient } from "../../app/musician/performances/PerformancesClient";
 
@@ -66,6 +67,7 @@ function makePerf(overrides: Record<string, any> = {}) {
 }
 
 const BASE_PROPS = {
+  acts: [],
   userId: "user-1",
   flyerByPerformanceId: {},
   detailsByPerformanceId: {},

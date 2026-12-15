@@ -1,5 +1,8 @@
 "use client";
 
+import { useActFilter } from "@/lib/hooks/useActFilter";
+import { ActFilterBar } from "@/components/acts/ActFilterBar";
+import { buildActColorMap } from "@/lib/utils/actColors";
 import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import type { RehearsalRow } from "@/lib/utils/rehearsals";
@@ -22,7 +25,8 @@ export default function RehearsalsClient({
 }: Props) {
   const router = useRouter();
 
-  const [filterActId, setFilterActId] = useState(initialActId ?? "");
+  const { actId: filterActId, setActId: handleFilterChange } = useActFilter(currentProfileId, myActs);
+  const colors = useMemo(() => buildActColorMap(myActs), [myActs]);
   const [adding, setAdding] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -45,15 +49,6 @@ export default function RehearsalsClient({
     for (const a of myActs) m[a.id] = a.name;
     return m;
   }, [myActs]);
-
-  const handleFilterChange = (actId: string) => {
-    setFilterActId(actId);
-    if (actId) {
-      router.push(`?actId=${actId}`);
-    } else {
-      router.push("?");
-    }
-  };
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -94,22 +89,7 @@ export default function RehearsalsClient({
     <main className="space-y-6 max-w-2xl mx-auto">
       <h1 className="text-xl font-bold">リハーサル管理</h1>
 
-      {/* フィルター */}
-      <section className="rounded-xl border bg-white px-4 py-3 shadow-sm">
-        <label className="block text-xs text-gray-500 mb-1">アクトで絞り込み</label>
-        <select
-          className="w-full rounded border px-2 py-1.5 text-sm"
-          value={filterActId}
-          onChange={(e) => handleFilterChange(e.target.value)}
-        >
-          <option value="">すべてのアクト</option>
-          {myActs.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </select>
-      </section>
+      <ActFilterBar acts={myActs} selectedActId={filterActId} onChange={handleFilterChange} colors={colors} />
 
       {/* 追加フォーム */}
       <section className="rounded-xl border bg-white px-4 py-3 shadow-sm">

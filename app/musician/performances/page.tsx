@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { getMyActs } from "@/lib/api/acts";
 import Link from "next/link";
 import {
   type PerformanceWithActs,
@@ -20,6 +22,7 @@ export default async function PerformancesPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
+  const acts = await getMyActs();
   const profile = await getProfileByUserId(user.id);
 
   const rank = (s: string | null) => (s === "offered" ? 0 : s === "pending_reconfirm" ? 1 : 2);
@@ -93,20 +96,17 @@ if (activePerformances.length > 0) {
         <Link href="/musician/calendar/import" className="inline-flex items-center rounded border border-blue-600 px-3 py-1.5 text-xs font-medium text-blue-700">
           Googleカレンダーから登録
         </Link>
-        <Link
-          href="/musician/performances/new"
-          className="shrink-0 inline-flex items-center rounded bg-blue-600 px-3 py-1.5 text-xs font-medium text-white"
-        >
-          + 新規登録
-        </Link>
+
         </div>
       </header>
 
-      <PerformancesClient userId={user?.id} performances={performances}
+      <Suspense fallback={<p>読み込み中…</p>}>
+      <PerformancesClient acts={acts} userId={user?.id} performances={performances}
         flyerByPerformanceId={flyerByPerformanceId}
         detailsByPerformanceId={detailsByPerformanceId}
         prep={prepByPerformanceId}
         profileName={profile.display_name} />
+      </Suspense>
     </main>
   );
 }

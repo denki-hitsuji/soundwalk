@@ -1,11 +1,13 @@
 "use client";
 
 import { useMemo } from "react";
+import { ActColorMap } from "@/lib/utils/actColors";
 import { PerformanceWithActs } from "@/lib/db/performances";
 import { DayCell, CalendarDay } from "./DayCell";
 import { toYmdLocal, addDaysLocal } from "@/lib/utils/date";
 
 type MonthViewProps = {
+  colors?: ActColorMap;
   year: number;
   month: number; // 0-indexed (0 = January)
   performancesByDate: Record<string, PerformanceWithActs[]>;
@@ -58,6 +60,7 @@ function generateCalendarDays(year: number, month: number): CalendarDay[] {
 }
 
 export function MonthView({
+  colors,
   year,
   month,
   performancesByDate,
@@ -93,6 +96,7 @@ export function MonthView({
         {calendarDays.map((day) => (
           <DayCell
             key={day.date}
+            colors={colors}
             day={day}
             performances={performancesByDate[day.date] || []}
             rehearsalCount={rehearsalCountByDate[day.date] ?? 0}

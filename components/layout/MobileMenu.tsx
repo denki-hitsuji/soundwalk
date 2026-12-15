@@ -67,9 +67,7 @@ export function MobileMenu({ userId }: { userId: string | null }) {
               );
             })}
           </nav>
-{/* <div className="px-3 py-2 border-b">
-  <ActSwitcher />
-</div> */}
+
           <div className="mt-6 border-t pt-4">
             {isAuthed ? (
               <button

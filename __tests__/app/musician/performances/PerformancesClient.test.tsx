@@ -1,0 +1,30 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { PerformancesClient } from "@/app/musician/performances/PerformancesClient";
+import type { ActRow } from "@/lib/utils/acts";
+import type { PerformanceWithActs } from "@/lib/utils/performance";
+let mockParams = new URLSearchParams();
+const mockReplace = jest.fn();
+jest.mock("next/navigation", () => ({ useRouter: () => ({ replace: mockReplace }), useSearchParams: () => mockParams, usePathname: () => "/musician/performances" }));
+jest.mock("@/lib/api/performancesAction", () => ({ updatePrepTaskDone: jest.fn() }));
+const acts = [{ id: "a", name: "ソロ" }, { id: "b", name: "バンド" }] as ActRow[];
+const performances = [{ id: "p", act_id: "a", acts: acts[0], event_date: "2020-01-01", venue_name: "ソロ会場" }] as PerformanceWithActs[];
+const props = { userId: "u", acts, performances, flyerByPerformanceId: {}, detailsByPerformanceId: {}, prep: {}, profileName: "本人" };
+beforeEach(() => { localStorage.clear(); mockParams = new URLSearchParams(); });
+it("filters cards and links registration to the selected act", () => {
+  render(<PerformancesClient {...props} />);
+  expect(screen.getByText(/ソロ会場/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "バンド" }));
+  expect(screen.queryByText(/ソロ会場/)).not.toBeInTheDocument();
+  expect(screen.getByText("この名義のライブはまだありません")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "+ 新規登録" })).toHaveAttribute("href", "/musician/performances/new?actId=b");
+  expect(screen.getByRole("link", { name: "この名義でライブを登録" })).toHaveAttribute("href", "/musician/performances/new?actId=b");
+  fireEvent.click(screen.getByRole("button", { name: "すべて" }));
+  expect(screen.getByText(/ソロ会場/)).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "+ 新規登録" })).toHaveAttribute("href", "/musician/performances/new");
+});
+it("honors links from act details and shows a color mark on cards", () => {
+  mockParams.set("actId", "a");
+  const { container } = render(<PerformancesClient {...props} />);
+  expect(screen.getByRole("button", { name: "ソロ" })).toHaveAttribute("aria-pressed", "true");
+  expect(container.querySelector('a[href="/musician/performances/p"] [aria-hidden="true"]')).toHaveClass("bg-blue-700");
+});

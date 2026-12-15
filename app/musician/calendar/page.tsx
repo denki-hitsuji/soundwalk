@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/session.server";
 import { getPerformancesInRangeDb } from "@/lib/db/performances";
@@ -33,6 +34,7 @@ export default async function CalendarPage({
   ]);
 
   return (
+    <Suspense fallback={<p>読み込み中…</p>}>
     <CalendarClient
       performances={performances}
       rehearsals={rehearsals}
@@ -40,5 +42,6 @@ export default async function CalendarPage({
       userId={user.id}
       initialMonth={`${baseYear}-${String(baseMonth + 1).padStart(2, "0")}`}
     />
+    </Suspense>
   );
 }

@@ -1,5 +1,9 @@
 "use client";
 
+import { useActFilter } from "@/lib/hooks/useActFilter";
+import { ActFilterBar } from "@/components/acts/ActFilterBar";
+import { buildActColorMap, getActColor } from "@/lib/utils/actColors";
+import { ActRow } from "@/lib/utils/acts";
 import { PerformanceCard } from "@/components/performances/PerformanceCard";
 import { updatePrepTaskDone } from "@/lib/api/performancesAction";
 import { addDays, fmtMMdd, parseYmdLocal, toYmdLocal } from "@/lib/utils/date";
@@ -10,6 +14,7 @@ import { SharePostPreview } from "@/components/share/SharePostPreview";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 type Prop = {
+    acts: ActRow[];
     userId: string;
     performances: PerformanceWithActs[];
     flyerByPerformanceId: FlyerMap;
@@ -20,7 +25,11 @@ type Prop = {
 
 const ACTION_STATUSES = new Set(["offered", "pending_reconfirm"]);
 
-export function PerformancesClient({ userId, performances, flyerByPerformanceId, detailsByPerformanceId, prep, profileName}: Prop) {
+export function PerformancesClient({ userId, acts, performances: allPerformances, flyerByPerformanceId, detailsByPerformanceId, prep, profileName}: Prop) {
+    const { actId, setActId } = useActFilter(userId, acts);
+    const colors = useMemo(() => buildActColorMap(acts), [acts]);
+    const performances = useMemo(() => allPerformances.filter(p => !actId || p.act_id === actId), [allPerformances, actId]);
+    const newHref = `/musician/performances/new${actId ? `?actId=${encodeURIComponent(actId)}` : ""}`;
     const prepByPerformanceId = prep;
     const todayStr = useMemo(() => toYmdLocal(), []);
     const todayDate = useMemo(() => parseYmdLocal(todayStr), [todayStr]);
@@ -107,6 +116,7 @@ export function PerformancesClient({ userId, performances, flyerByPerformanceId,
         <PerformanceCard
             key={p.id}
             p={p}
+            actColor={getActColor(colors, p.act_id)}
             flyer={flyerByPerformanceId[p.id]}
             details={detailsByPerformanceId[p.id]}
             tasks={prepByPerformanceId[p.id] ?? {}}
@@ -124,6 +134,14 @@ export function PerformancesClient({ userId, performances, flyerByPerformanceId,
 
     return (
         <div>
+            <ActFilterBar acts={acts} selectedActId={actId} onChange={setActId} colors={colors} />
+            <Link href={newHref} className="inline-flex mb-4 rounded bg-blue-600 px-3 py-1.5 text-xs font-medium text-white">+ 新規登録</Link>
+            {actId && performances.length === 0 && (
+                <div className="rounded border bg-white p-4 text-sm">
+                    <p>この名義のライブはまだありません</p>
+                    <Link href={newHref} className="text-blue-700 underline">この名義でライブを登録</Link>
+                </div>
+            )}
             {/* 未来 */}
             <section className="space-y-2">
                 <div className="flex items-center justify-between">
@@ -206,7 +224,7 @@ export function PerformancesClient({ userId, performances, flyerByPerformanceId,
                                             <div className="text-sm font-semibold truncate">
                                                 {p.event_date} <span className="text-gray-700 font-normal">{venue}</span>
                                             </div>
-                                            <div className="text-base font-bold truncate">{actName}</div>
+                                            <div className="text-base font-bold truncate"><span aria-hidden="true" className={`inline-block h-2 w-2 rounded-full mr-2 ${getActColor(colors, p.act_id).dot}`} />{actName}</div>
                                             {p.memo && <div className="mt-1 text-xs text-gray-600 whitespace-pre-wrap">{p.memo}</div>}
                                         </div>
 

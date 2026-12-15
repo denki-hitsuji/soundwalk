@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useCurrentAct } from "@/lib/hooks/useCurrentAct";
 import { notifyActsUpdated } from "@/lib/db/actEvents";
 import { getMyProfile } from "@/lib/api/profiles";
 import { ActRow } from "@/lib/utils/acts";
@@ -74,7 +73,6 @@ function ActListCard({
 
 export default function ActsPage({userId, myActs, myOwnerActs, myMemberActs }: Props) {
   const router = useRouter();
-  const { currentAct, setCurrentAct } = useCurrentAct();
 
   const [loading, setLoading] = useState(true);
   const acts = myActs;
@@ -135,7 +133,6 @@ export default function ActsPage({userId, myActs, myOwnerActs, myMemberActs }: P
         icon_url: null,
       }); 
 
-      setCurrentAct(inserted as ActRow);
       notifyActsUpdated();
 
       await load();
@@ -153,7 +150,6 @@ export default function ActsPage({userId, myActs, myOwnerActs, myMemberActs }: P
 
   if (loading) return <main className="p-4 text-sm text-gray-500">読み込み中…</main>;
 
-  const totalActs = ownedActs.length + memberActs.length;
 
   return (
     <main className="space-y-6">
@@ -245,11 +241,7 @@ export default function ActsPage({userId, myActs, myOwnerActs, myMemberActs }: P
         )}
       </section>
 
-      {!currentAct && totalActs > 0 && (
-        <div className="rounded border bg-white p-3 text-sm text-gray-600">
-          どの名義で操作するかは、画面上部の「名義」から切り替えできます。
-        </div>
-      )}
+
     </main>
   );
 }

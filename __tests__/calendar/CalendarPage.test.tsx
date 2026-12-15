@@ -113,7 +113,7 @@ describe("CalendarPage – initialMonth プロパティ", () => {
     });
 
     const el = element as React.ReactElement<any>;
-    expect(el.props.initialMonth).toBe("2026-05");
+    expect(el.props.children.props.initialMonth).toBe("2026-05");
   });
 
   it("?month=2026-02 のとき initialMonth='2026-02' が CalendarClient に渡される", async () => {
@@ -122,7 +122,7 @@ describe("CalendarPage – initialMonth プロパティ", () => {
     });
 
     const el = element as React.ReactElement<any>;
-    expect(el.props.initialMonth).toBe("2026-02");
+    expect(el.props.children.props.initialMonth).toBe("2026-02");
   });
 });
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { ActColor } from "@/lib/utils/actColors";
 import { ActRow } from "@/lib/utils/acts";
 import { DetailsRow, PerformanceRow, PerformanceWithActs } from "@/lib/utils/performance";
 import Link from "next/link";
@@ -11,6 +12,7 @@ type Flyer = { file_url: string } | null | undefined;
 // p はあなたの既存 shape をそのまま受ける（型で縛りすぎない）
 export type PerformanceCardProps = {
   p: PerformanceWithActs;
+  actColor?: ActColor;
 
   flyer?: Flyer;
   details?: DetailsRow;
@@ -35,6 +37,7 @@ export type PerformanceCardProps = {
 
 export function PerformanceCard({
   p,
+  actColor,
   flyer,
   details,
   tasks = {},
@@ -123,7 +126,7 @@ export function PerformanceCard({
           </div>
 
 
-          <div className="text-base font-bold truncate">{actName}</div>
+          <div className="text-base font-bold truncate">{actColor && <span aria-hidden="true" className={`inline-block h-2 w-2 rounded-full mr-2 ${actColor.dot}`} />}{actName}</div>
 
           {isMusician && (
           <div className="mt-2 text-xs text-gray-700 ">{summary}</div>

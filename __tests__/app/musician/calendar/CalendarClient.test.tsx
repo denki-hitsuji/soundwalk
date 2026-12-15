@@ -1,0 +1,26 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import CalendarClient from "@/app/musician/calendar/CalendarClient";
+import type { ActRow } from "@/lib/utils/acts";
+import type { PerformanceWithActs } from "@/lib/db/performances";
+import type { RehearsalRow } from "@/lib/utils/rehearsals";
+const mockPush = jest.fn();
+let mockParams = new URLSearchParams();
+jest.mock("next/navigation", () => ({ useRouter: () => ({ replace: jest.fn(), push: mockPush }), useSearchParams: () => mockParams, usePathname: () => "/musician/calendar" }));
+jest.mock("@/lib/api/performancesAction", () => ({ upsertPerformance: jest.fn() }));
+const acts = [{ id: "a", name: "ソロ" }, { id: "b", name: "バンド" }] as ActRow[];
+const performances = [{ id: "p", act_id: "a", acts: acts[0], event_date: "2026-12-15", venue_name: "ソロ会場", status: "confirmed" }, { id: "q", act_id: "b", acts: acts[1], event_date: "2026-12-16", venue_name: "バンド会場" }] as PerformanceWithActs[];
+const rehearsals = [{ act_id: "b", rehearsal_date: "2026-12-15" }] as RehearsalRow[];
+beforeEach(() => { localStorage.clear(); mockParams = new URLSearchParams(); jest.clearAllMocks(); });
+it("filters lives and rehearsals and defaults quick registration to the selected act", () => {
+  render(<CalendarClient performances={performances} rehearsals={rehearsals} myActs={acts} userId="u" initialMonth="2026-12" />);
+  expect(screen.getByTitle("リハあり")).toBeInTheDocument();
+  expect(screen.getByText("ソロ：")).toHaveClass("sr-only");
+  expect(screen.getByTitle("ソロ会場 - ソロ")).toHaveClass("bg-green-50");
+  fireEvent.click(screen.getByRole("button", { name: "ソロ" }));
+  expect(screen.queryByText("バンド会場")).not.toBeInTheDocument();
+  expect(screen.queryByTitle("リハあり")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "2026-12-16 0件のライブ" }));
+  expect(screen.getByRole("combobox")).toHaveValue("a");
+  fireEvent.click(screen.getByText("次月 →"));
+  expect(mockPush).toHaveBeenCalledWith("?month=2027-01&actId=a");
+});

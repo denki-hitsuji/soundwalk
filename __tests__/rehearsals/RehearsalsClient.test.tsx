@@ -6,9 +6,13 @@ import type { ActRow } from "../../lib/utils/acts";
 
 const mockPush = jest.fn();
 const mockRefresh = jest.fn();
+const mockReplace = jest.fn();
+let mockParams = new URLSearchParams();
 
 jest.mock("next/navigation", () => ({
-  useRouter: () => ({ push: mockPush, refresh: mockRefresh }),
+  useSearchParams: () => mockParams,
+  usePathname: () => "/musician/rehearsals",
+  useRouter: () => ({ push: mockPush, refresh: mockRefresh, replace: mockReplace }),
 }));
 
 jest.mock("../../lib/api/rehearsalsAction", () => ({
@@ -39,6 +43,8 @@ const sampleRehearsals: RehearsalRow[] = [
 
 beforeEach(() => {
   jest.clearAllMocks();
+  localStorage.clear();
+  mockParams = new URLSearchParams();
 });
 
 describe("RehearsalsClient", () => {

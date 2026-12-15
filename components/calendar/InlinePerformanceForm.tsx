@@ -8,6 +8,7 @@ import { ActRow } from "@/lib/utils/acts";
 import { upsertPerformance } from "@/lib/api/performancesAction";
 
 type InlinePerformanceFormProps = {
+  queryActId?: string | null;
   date: string; // YYYY-MM-DD
   myActs: ActRow[];
   userId: string;
@@ -17,13 +18,14 @@ type InlinePerformanceFormProps = {
 
 export function InlinePerformanceForm({
   date,
+  queryActId,
   myActs,
   userId,
   onSaved,
   onCancel,
 }: InlinePerformanceFormProps) {
   const searchParams = useSearchParams();
-  const { actId, setActId } = usePerformanceAct(userId, myActs, searchParams.get("actId"));
+  const { actId, setActId } = usePerformanceAct(userId, myActs, queryActId === undefined ? searchParams.get("actId") : queryActId);
   const [venueName, setVenueName] = useState("");
   const [memo, setMemo] = useState("");
   const [saving, setSaving] = useState(false);

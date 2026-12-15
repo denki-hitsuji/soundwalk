@@ -76,7 +76,6 @@ export function AppShellClient({
             }
           </Link>
 
-          <div className="flex items-center gap-3">{/* 予約枠 */}</div>
 
           <div className="flex items-center gap-2">
             <div className="md:hidden">

@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/session.server";
 import { getMyActs } from "@/lib/api/acts";
@@ -16,8 +17,9 @@ export default async function RehearsalsPage({
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  const { actId } = await searchParams;
+  const { actId: requestedActId } = await searchParams;
   const myActs = await getMyActs();
+  const actId = myActs.some(a => a.id === requestedActId) ? requestedActId : null;
 
   let rehearsals: RehearsalRow[] = [];
   if (actId) {
@@ -31,11 +33,13 @@ export default async function RehearsalsPage({
   }
 
   return (
+    <Suspense fallback={<p>読み込み中…</p>}>
     <RehearsalsClient
       rehearsals={rehearsals}
       myActs={myActs}
       currentProfileId={user.id}
       initialActId={actId ?? null}
     />
+    </Suspense>
   );
 }

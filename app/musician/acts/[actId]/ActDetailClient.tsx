@@ -11,7 +11,6 @@ import ActPublicPageEditor from "@/components/acts/ActPublicPageEditor";
 import { deleteActById, serverRedirectTo } from "@/lib/api/actsAction";
 import { PerformanceRow, PerformanceWithActs } from "@/lib/api/performances";
 import { notifyActsUpdated } from "@/lib/db/actEvents";
-import { useCurrentAct } from "@/lib/hooks/useCurrentAct";
 import { SongRow } from "@/lib/api/songs";
 import { addSong } from "@/lib/api/songsAction";
 import { User } from "@supabase/auth-js";
@@ -45,7 +44,6 @@ export default function ActDetailClient({user, act, performances, nextPerformanc
   const router = useRouter();
   const sp = useSearchParams();
   const [songList, setSongList] = useState<SongRow[]>(initialSongs);
-  const { currentAct, setCurrentAct } = useCurrentAct();
   const mode = sp.get("mode");
   const isEdit = mode === "edit";
 
@@ -88,12 +86,6 @@ export default function ActDetailClient({user, act, performances, nextPerformanc
   };
    const applyActPatch = (patch: Partial<ActRow>) => {
 
-    // // currentAct がこの act なら追随
-    // setCurrentAct((prev) => {
-    //   if (!prev || prev.id !== act.id) return prev;
-    //   return { ...prev, ...patch };
-    // });
-
     // notifyActsUpdated();
   };
 
@@ -109,8 +101,6 @@ export default function ActDetailClient({user, act, performances, nextPerformanc
     try {
       await deleteActById(act.id);
 
-      // currentAct なら解除
-      if (currentAct?.id === act.id) setCurrentAct(null);
 
       notifyActsUpdated();
       serverRedirectTo("/musician/acts");

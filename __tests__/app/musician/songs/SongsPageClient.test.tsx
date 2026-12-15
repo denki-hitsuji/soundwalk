@@ -1,0 +1,25 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import SongsPageClient from "@/app/musician/songs/SongsPageClient";
+import type { ActRow } from "@/lib/utils/acts";
+let mockParams = new URLSearchParams();
+jest.mock("next/navigation", () => ({ useRouter: () => ({ replace: jest.fn() }), useSearchParams: () => mockParams, usePathname: () => "/musician/songs" }));
+jest.mock("@/lib/api/songs", () => ({ getSongsByActIds: jest.fn().mockResolvedValue([{ id: "s1", act_id: "a", title: "朝の曲" }, { id: "s2", act_id: "b", title: "夜の曲" }]) }));
+jest.mock("@/lib/api/songsAction", () => ({ addSong: jest.fn() }));
+const acts = [{ id: "a", name: "ソロ", owner_profile_id: "u" }, { id: "b", name: "バンド" }, { id: "c", name: "空名義", owner_profile_id: "u" }] as ActRow[];
+beforeEach(() => { localStorage.clear(); mockParams = new URLSearchParams(); });
+it("opens only the selected section and combines with title search", async () => {
+  mockParams.set("actId", "a");
+  const { container } = render(<SongsPageClient userId="u" acts={acts} memberActIds={new Set()} />);
+  expect(await screen.findByText("朝の曲")).toBeInTheDocument();
+  expect(screen.queryByText("夜の曲")).not.toBeInTheDocument();
+  expect(container.querySelectorAll("section")).toHaveLength(1);
+  fireEvent.change(screen.getByPlaceholderText("曲名で検索"), { target: { value: "夜" } });
+  expect(screen.getByText("該当する曲がありません。")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "バンド" }));
+  expect(screen.getByText("夜の曲")).toBeInTheDocument();
+  expect(screen.queryByText("朝の曲")).not.toBeInTheDocument();
+  fireEvent.change(screen.getByPlaceholderText("曲名で検索"), { target: { value: "" } });
+  fireEvent.click(screen.getByRole("button", { name: "空名義" }));
+  expect(screen.getByText("まだ曲が登録されていません。")).toBeInTheDocument();
+  expect(screen.getByPlaceholderText("曲名を追加")).toBeInTheDocument();
+});

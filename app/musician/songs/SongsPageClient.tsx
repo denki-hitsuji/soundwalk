@@ -1,6 +1,9 @@
 // app/musician/songs/SongsPageClient.tsx
 "use client";
 
+import { useActFilter } from "@/lib/hooks/useActFilter";
+import { ActFilterBar } from "@/components/acts/ActFilterBar";
+import { buildActColorMap } from "@/lib/utils/actColors";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ACTS_UPDATED_EVENT } from "@/lib/db/actEvents";
@@ -15,6 +18,9 @@ type Props = {
 }
 
 export default function SongsPageClient({userId, acts, memberActIds } : Props) {
+  const { actId, setActId } = useActFilter(userId, acts);
+  const colors = useMemo(() => buildActColorMap(acts), [acts]);
+  const visibleActs = acts.filter(a => !actId || a.id === actId);
   const [loading, setLoading] = useState(true);
   const [songs, setSongs] =  useState<SongRow[]>([]);
 
@@ -148,7 +154,7 @@ export default function SongsPageClient({userId, acts, memberActIds } : Props) {
     );
   }
 
-  const hasAny = Object.keys(filteredSongsByActId).length > 0;
+  const hasAny = !q.trim() || visibleActs.some(a => (filteredSongsByActId[a.id] ?? []).length > 0);
 
   return (
     <main className="space-y-4 max-w-4xl">
@@ -174,6 +180,7 @@ export default function SongsPageClient({userId, acts, memberActIds } : Props) {
         </div>
       </header>
 
+      <ActFilterBar acts={acts} selectedActId={actId} onChange={setActId} colors={colors} />
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <input
           value={q}
@@ -206,11 +213,11 @@ export default function SongsPageClient({userId, acts, memberActIds } : Props) {
         </div>
       ) : (
         <div className="space-y-3">
-          {acts.map((act) => {
+          {visibleActs.map((act) => {
             const list = filteredSongsByActId[act.id] ?? [];
             const total = (songsByActId[act.id] ?? []).length;
             const editable = canEdit(act);
-            const open = openActIds.has(act.id);
+            const open = actId === act.id || openActIds.has(act.id);
 
             // 検索時：ヒット0の名義は非表示（スクロール量削減）
             const searching = q.trim().length > 0;

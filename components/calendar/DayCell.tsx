@@ -1,5 +1,6 @@
 "use client";
 
+import { ActColorMap, getActColor } from "@/lib/utils/actColors";
 import { PerformanceWithActs } from "@/lib/db/performances";
 import { toYmdLocal } from "@/lib/utils/date";
 
@@ -14,6 +15,7 @@ type DayCellProps = {
   performances: PerformanceWithActs[];
   rehearsalCount: number;
   isSelected: boolean;
+  colors?: ActColorMap;
   onClick: (date: string) => void;
 };
 
@@ -24,7 +26,7 @@ const statusStyleMap: Record<string, { bg: string; text: string }> = {
   pending_reconfirm: { bg: "bg-yellow-50", text: "text-yellow-800" },
 };
 
-export function DayCell({ day, performances, rehearsalCount, isSelected, onClick }: DayCellProps) {
+export function DayCell({ colors = new Map(), day, performances, rehearsalCount, isSelected, onClick }: DayCellProps) {
   const today = toYmdLocal();
   const isToday = day.date === today;
   const isWeekStart = new Date(day.date).getDay() === 0; // Sunday
@@ -41,6 +43,7 @@ export function DayCell({ day, performances, rehearsalCount, isSelected, onClick
     // ①企画名（event_title）優先、②会場名（venue_name）
     const displayName = perf.event_title || perf.venue_name || "未設定";
 
+    const actName = (Array.isArray(perf.acts) ? perf.acts.map(a => a.name).join(", ") : perf.acts?.name) || "名義未設定";
     return (
       <div
         key={i}
@@ -51,7 +54,8 @@ export function DayCell({ day, performances, rehearsalCount, isSelected, onClick
             : perf.acts?.name || "名義未設定"
         }`}
       >
-        {displayName}
+        <span aria-hidden="true" className={`inline-block h-2 w-1 mr-1 rounded-sm ${getActColor(colors, perf.act_id).dot}`} />
+        <span className="sr-only">{actName}： </span>{displayName}
       </div>
     );
   });
@@ -59,7 +63,7 @@ export function DayCell({ day, performances, rehearsalCount, isSelected, onClick
   return (
     <button
       onClick={() => onClick(day.date)}
-      aria-label={`${day.date} ${performances.length}件のライブ`}
+      aria-label={`${day.date} ${performances.length}件のライブ${performances.map(p => ` ${Array.isArray(p.acts) ? p.acts.map(a => a.name).join(", ") : p.acts?.name || "名義未設定"}`).join("")}`}
       className={`
         relative h-16 md:h-24 w-full p-1.5 md:p-2 text-left transition-colors flex flex-col
         ${isToday ? "bg-blue-50" : ""}

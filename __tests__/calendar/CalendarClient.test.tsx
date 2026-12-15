@@ -5,9 +5,13 @@ import CalendarClient from "../../app/musician/calendar/CalendarClient";
 
 const mockPush = jest.fn();
 const mockRefresh = jest.fn();
+const mockReplace = jest.fn();
+let mockParams = new URLSearchParams();
 
 jest.mock("next/navigation", () => ({
-  useRouter: () => ({ push: mockPush, refresh: mockRefresh }),
+  useSearchParams: () => mockParams,
+  usePathname: () => "/musician/calendar",
+  useRouter: () => ({ push: mockPush, refresh: mockRefresh, replace: mockReplace }),
 }));
 
 jest.mock("../../components/calendar/MonthView", () => ({
@@ -32,6 +36,8 @@ const defaultProps = {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  localStorage.clear();
+  mockParams = new URLSearchParams();
 });
 
 // TZ依存のない形で期待値を算出するヘルパー（コンポーネントと同じロジック）

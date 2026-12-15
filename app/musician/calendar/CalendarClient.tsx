@@ -1,7 +1,10 @@
 "use client";
 
+import { useActFilter } from "@/lib/hooks/useActFilter";
+import { ActFilterBar } from "@/components/acts/ActFilterBar";
+import { buildActColorMap } from "@/lib/utils/actColors";
 import { useState, useMemo } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { PerformanceWithActs } from "@/lib/db/performances";
 import { ActRow } from "@/lib/utils/acts";
@@ -26,6 +29,9 @@ export default function CalendarClient({
   initialMonth,
 }: CalendarClientProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const { actId, setActId } = useActFilter(userId, myActs);
+  const colors = useMemo(() => buildActColorMap(myActs), [myActs]);
   const [currentMonth, setCurrentMonth] = useState<Date>(
     () => new Date(`${initialMonth}-01`)
   );
@@ -36,22 +42,24 @@ export default function CalendarClient({
   const performancesByDate = useMemo(() => {
     const map: Record<string, PerformanceWithActs[]> = {};
     for (const perf of performances) {
+      if (actId && perf.act_id !== actId) continue;
       if (!map[perf.event_date]) {
         map[perf.event_date] = [];
       }
       map[perf.event_date].push(perf);
     }
     return map;
-  }, [performances]);
+  }, [performances, actId]);
 
   // リハーサルを日付でカウント
   const rehearsalCountByDate = useMemo(() => {
     const map: Record<string, number> = {};
     for (const r of rehearsals) {
+      if (actId && r.act_id !== actId) continue;
       map[r.rehearsal_date] = (map[r.rehearsal_date] ?? 0) + 1;
     }
     return map;
-  }, [rehearsals]);
+  }, [rehearsals, actId]);
 
   // 月切り替え: URLを更新してサーバーから対象月のデータを再取得する
   const changeMonth = (delta: number) => {
@@ -64,7 +72,11 @@ export default function CalendarClient({
     setSelectedDate(null);
     setShowAddForm(false);
     const monthParam = `${newDate.getFullYear()}-${String(newDate.getMonth() + 1).padStart(2, "0")}`;
-    router.push(`?month=${monthParam}`);
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("month", monthParam);
+    if (actId) params.set("actId", actId);
+    else params.delete("actId");
+    router.push(`?${params}`);
   };
 
   // 日付クリック時の処理
@@ -122,8 +134,10 @@ export default function CalendarClient({
         </button>
       </header>
 
+      <ActFilterBar acts={myActs} selectedActId={actId} onChange={setActId} colors={colors} />
       {/* カレンダーグリッド */}
       <MonthView
+        colors={colors}
         year={year}
         month={month}
         performancesByDate={performancesByDate}
@@ -147,6 +161,8 @@ export default function CalendarClient({
       {/* インライン予定追加フォーム */}
       {selectedDate && showAddForm && (
         <InlinePerformanceForm
+          key={`${selectedDate}:${actId ?? "all"}`}
+          queryActId={actId}
           date={selectedDate}
           myActs={myActs}
           userId={userId}
