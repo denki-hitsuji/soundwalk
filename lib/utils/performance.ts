@@ -3,6 +3,7 @@ import { ActRow, normalizeAct as normalizeActRow } from "@/lib/utils/acts"
 import { diffDays } from "@/lib/utils/date";
 import { toString, toBoolean, toStringOrNull } from "./convert";
 export type PerformanceRow = {
+  title?: string | null;
   // DBにないプロパティ
   act_name: string | null
   details: DetailsRow | null;
@@ -43,6 +44,7 @@ export type PerformanceRow = {
 export function toPlainPerformance(row: any) {
   return {
     id: row.id,
+    title: row.title ?? null,
     event_date: row.event_date,
     venue_name: row.venue_name ?? null,
     profile_id: row.profile_id,
@@ -92,6 +94,7 @@ export function toActRowPlain(a: any): ActRow {
 export function toPerformanceRowPlain(p: any): PerformanceRow {
   return {
     id: toString(p?.id),
+    title: toStringOrNull(p?.title),
     profile_id: toString(p?.profile_id),
     act_id: toStringOrNull(p?.act_id),
     act_name: toStringOrNull(p?.act_name),
@@ -109,7 +112,7 @@ export function toPerformanceRowPlain(p: any): PerformanceRow {
     details: p?.details == null ? null : toPlainJSON<DetailsRow>(p.details),
 
     flyer_url: toStringOrNull(p?.flyer_url),
-    event_title: toStringOrNull(p?.event_title),
+    event_title: toStringOrNull(p?.event_title ?? (Array.isArray(p?.events) ? p.events[0]?.title : p?.events?.title) ?? p?.title),
 
     status: toStringOrNull(p?.status),
     status_reason: toStringOrNull(p?.status_reason),

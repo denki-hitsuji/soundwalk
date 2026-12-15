@@ -18,7 +18,7 @@ export async function getPublicReservationTargetDb(slug: string, performanceId: 
   if (!page) return null;
   // 公開ビューの2か月制限を受けず、別名義の公演は決して公開しない。
   const { data: perf, error } = await db.from('musician_performances')
-    .select('event_date, venue_name, open_time, start_time, event_id, reservation_enabled, status')
+    .select('title, event_date, venue_name, open_time, start_time, event_id, reservation_enabled, status, details:performance_details(customer_charge_yen)')
     .eq('id', performanceId).eq('act_id', page.act_id).maybeSingle();
   // URLのIDがUUID形式でない場合（22P02）は「該当なし」として404にする。
   if (error?.code === '22P02') return null;
@@ -31,10 +31,11 @@ export async function getPublicReservationTargetDb(slug: string, performanceId: 
     ? await db.from('events').select('open_time, start_time, title, charge').eq('id', perf.event_id).maybeSingle()
     : { data: null, error: null };
   if (eventError) throw eventError;
+  const details = Array.isArray(perf.details) ? perf.details[0] : perf.details;
   return {
     act_name: act.name, event_date: perf.event_date, venue_name: perf.venue_name,
     open_time: event?.open_time ?? perf.open_time, start_time: event?.start_time ?? perf.start_time,
-    event_title: event?.title ?? '', charge: event?.charge ?? null,
+    event_title: event?.title ?? perf.title ?? '', charge: event?.charge ?? details?.customer_charge_yen ?? null,
     reservation_enabled: perf.reservation_enabled, status: perf.status,
   };
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { validatePerformanceForm } from "@/lib/utils/performanceForm";
 import { ReservationManager } from "@/components/reservations/ReservationManager";
 import type { ReservationRow } from "@/lib/utils/reservations";
 import { cancelReservationAction, restoreReservationAction, setReservationEnabledAction, getReservationsForPerformanceAction } from "@/lib/api/reservationsAction";
@@ -148,67 +149,16 @@ export default function PerformanceDetailClient(props: {
 
   const [shareMode, setShareMode] = useState<"individual" | "event">("individual");
 
-  // 時刻文字列("HH:MM")を分に変換
-  const timeToMinutes = (time: string | null): number | null => {
-    if (!time) return null;
-    const [h, m] = time.split(":").map(Number);
-    return h * 60 + m;
-  };
-
-  // 日跨ぎを考慮した時刻比較
-  // 翌日と解釈するのは 0:00〜6:00（0〜360分）の範囲のみ（オールナイト対応）
-  const adjustForOvernight = (current: number, prev: number): number => {
-    const isEarlyMorning = current >= 0 && current <= 360; // 0:00〜6:00
-    if (current < prev && isEarlyMorning) {
-      return current + 1440; // 翌日として扱う
-    }
-    return current; // それ以外はそのまま（エラーになる可能性あり）
-  };
-
-  // バリデーションを実行し、エラーメッセージの配列を返す
-  const validateTimes = (): string[] => {
-    const errors: string[] = [];
-
-    const loadInMin = timeToMinutes(details.load_in_time);
-    const openMin = timeToMinutes(performance.open_time);
-    const startMin = timeToMinutes(performance.start_time);
-    const setMinutes = details.set_minutes;
-
-    // 持ち時間のチェック（1〜480分）
-    if (setMinutes !== null && setMinutes !== undefined) {
-      if (setMinutes < 1) {
-        errors.push("持ち時間は1分以上にしてください");
-      } else if (setMinutes > 480) {
-        errors.push("持ち時間は480分（8時間）以内にしてください");
-      }
-    }
-
-    // 入り時間 <= 開場
-    if (loadInMin !== null && openMin !== null) {
-      // 日跨ぎ考慮：入り→開場の順で、開場が小さければ翌日
-      const adjustedOpen = adjustForOvernight(openMin, loadInMin);
-      if (loadInMin > adjustedOpen) {
-        errors.push("入り時間は開場時間より前にしてください");
-      }
-    }
-
-    // 開場 <= 開演
-    if (openMin !== null && startMin !== null) {
-      // 日跨ぎ考慮：開場→開演の順で、開演が小さければ翌日
-      const adjustedStart = adjustForOvernight(startMin, openMin);
-      if (openMin > adjustedStart) {
-        errors.push("開演時間は、開場時間以降にしてください");
-      }
-    }
-
-    return errors;
-  };
-
-
   const saveDetails = async () => {
-    const errors = validateTimes();
-    setValidationErrors(errors);
-    if (errors.length > 0) return;
+    // DBのtime列は秒付きで返るため、フォームとActionにはHH:MMを渡す。
+    const result = validatePerformanceForm({
+      ...details, title: performance.event_id ? undefined : performance.title,
+      open_time: performance.open_time?.slice(0, 5), start_time: performance.start_time?.slice(0, 5),
+      load_in_time: details.load_in_time?.slice(0, 5), set_start_time: details.set_start_time?.slice(0, 5),
+      set_end_time: details.set_end_time?.slice(0, 5),
+    });
+    setValidationErrors(Object.values(result.errors));
+    if (!result.valid) return;
 
     setSavingDetails(true);
     try {
@@ -219,15 +169,9 @@ export default function PerformanceDetailClient(props: {
 
       await savePerformanceDetailsFullAction({
         performanceId,
-        load_in_time: details.load_in_time,
-        set_start_time: details.set_start_time,
-        set_end_time: details.set_end_time,
-        set_minutes: details.set_minutes,
-        customer_charge_yen: details.customer_charge_yen,
-        one_drink_required: details.one_drink_required,
+        ...result.data,
+        title: performance.event_id ? undefined : result.data.title,
         notes: details.notes,
-        open_time: performance.open_time,
-        start_time: performance.start_time,
       });
 
       if (coreResult) {
@@ -571,9 +515,30 @@ export default function PerformanceDetailClient(props: {
           )}
         </div>
 
+        <label className="block mt-4 text-sm">
+          イベント名
+          {performance.event_id ? <p className="mt-1">{event?.title ?? performance.event_title ?? ""}</p> : (
+            <input className="mt-1 block w-full rounded border px-2 py-1" value={performance.title ?? ""}
+              onChange={e => setPerformance(p => ({ ...p, title: e.target.value }))} />
+          )}
+        </label>
         {/* details UI…（今のUIそのまま） */}
                 <div className="mt-4 grid gap-3 md:grid-cols-2">
                     <div className="grid grid-cols-2 gap-2">
+                        <label className="block text-sm">料金（円）
+                          <input type="number" inputMode="numeric" min={0} max={1000000}
+                            className="mt-1 w-full rounded border px-2 py-1" value={details.customer_charge_yen ?? ""}
+                            onChange={e => setDetails(p => ({ ...p, customer_charge_yen: e.target.value === "" ? null : Number(e.target.value) }))} />
+                        </label>
+                        <label className="flex gap-2 items-center text-sm">
+                          <input type="checkbox" checked={details.one_drink_required === true}
+                            onChange={e => setDetails(p => ({ ...p, one_drink_required: e.target.checked }))} />ワンドリンク別
+                        </label>
+                        <label className="block text-sm">出演開始
+                          <input type="time" className="mt-1 w-full rounded border px-2 py-1" value={details.set_start_time?.slice(0, 5) ?? ""}
+                            onChange={e => setDetails(p => ({ ...p, set_start_time: e.target.value || null }))} />
+                        </label>
+
                         <label className="block">
                             <span className="text-[11px] text-gray-500">開場</span>
                             <input
@@ -613,7 +578,8 @@ export default function PerformanceDetailClient(props: {
                                 onChange={(e) =>
                                     setDetails((p) => ({ ...p, set_minutes: e.target.value === "" ? null : Number(e.target.value) }))
                                 }
-                                min={0}
+                                min={1}
+                                max={600}
                             />
                         </label>
                     </div>

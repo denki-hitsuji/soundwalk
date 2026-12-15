@@ -1,6 +1,8 @@
 "use server"
+import { parsePerformanceForm, type PerformanceFormInput } from "@/lib/utils/performanceForm";
+import { getCurrentUser } from "@/lib/auth/session.server";
 import { revalidatePath } from "next/cache";
-import { acceptOfferDb, deletePerformanceAttachmentDb, deletePerformanceMemoDb, deletePerformanceMessageDb, deletePersonalPerformanceDb, ensureAndFetchPrepMapDb, postPerformanceMessageDb, savePerformanceDetailsFullDb, updatePerformanceMemoDb, updatePerformanceMessageDb, updatePrepTaskDoneDb, uploadPerformanceFlyerDb, upsertPerformanceDb, upsertPerformanceDetailsDb, withdrawFromEventDb } from "../db/performances";
+import { createPerformanceWithDetailsDb, acceptOfferDb, deletePerformanceAttachmentDb, deletePerformanceMemoDb, deletePerformanceMessageDb, deletePersonalPerformanceDb, ensureAndFetchPrepMapDb, postPerformanceMessageDb, savePerformanceDetailsFullDb, updatePerformanceMemoDb, updatePerformanceMessageDb, updatePrepTaskDoneDb, uploadPerformanceFlyerDb, upsertPerformanceDb, upsertPerformanceDetailsDb, withdrawFromEventDb } from "../db/performances";
 import { redirect } from "next/navigation";
 
 export async function updatePrepTaskDone(params: { taskId: string; nextDone: boolean; userId: string | null; }) {
@@ -44,6 +46,7 @@ export async function upsertPerformanceDetails(params: {
 const BUCKET = "performance-attachments";
 
 export async function savePerformanceDetailsFullAction(params: {
+    title?: string | null;
     performanceId: string;
     load_in_time: string | null;
     set_start_time: string | null;
@@ -55,7 +58,8 @@ export async function savePerformanceDetailsFullAction(params: {
     open_time: string | null;
     start_time: string | null;
 }) {
-    return await savePerformanceDetailsFullDb(params);
+    const values = parsePerformanceForm(params);
+    return await savePerformanceDetailsFullDb({ ...params, ...values, title: params.title === undefined ? undefined : values.title });
 }
 
 export async function postPerformanceMessageAction(params: {
@@ -112,4 +116,18 @@ export async function deletePersonalPerformanceAction(params: { performanceId: s
 
     // 遷移をサーバー側で確定
     redirect("/musician/performances")
+}
+
+export async function createPerformanceWithDetailsAction(params: PerformanceFormInput & {
+  profile_id: string; act_id: string; event_date: string;
+  venue_name: string | null; memo: string | null;
+}): Promise<string> {
+  const values = parsePerformanceForm(params);
+  const user = await getCurrentUser();
+  if (!user || user.id !== params.profile_id) throw new Error("ログイン情報を取得できませんでした。");
+  if (!params.act_id || !params.event_date) throw new Error("日付と出演名義を入力してください。");
+  const id = await createPerformanceWithDetailsDb({ ...params, ...values, profile_id: user.id });
+  revalidatePath("/musician/performances");
+  revalidatePath("/musician/calendar");
+  return id;
 }

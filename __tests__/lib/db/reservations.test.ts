@@ -83,3 +83,14 @@ it('treats a malformed performance id as not found', async () => {
   mockServiceFrom.mockReturnValueOnce(page).mockReturnValueOnce(p);
   expect(await getPublicReservationTargetDb('slug', 'not-a-uuid')).toBeNull();
 });
+it.each([false, true])('falls back to personal title and charge (array=%s)', async array => {
+  setup({ title: 'ソロ', details: array ? [{ customer_charge_yen: 0 }] : { customer_charge_yen: 0 } });
+  expect(await getPublicReservationTargetDb('slug', 'p')).toMatchObject({ event_title: 'ソロ', charge: 0 });
+});
+it('keeps event title and free charge ahead of personal values', async () => {
+  mockServiceFrom.mockReturnValueOnce(query({ data: { act_id: 'act' } }))
+    .mockReturnValueOnce(query({ data: { ...perf, event_id: 'event', title: '個人', details: { customer_charge_yen: 2000 } } }))
+    .mockReturnValueOnce(query({ data: { name: 'バンド' } }))
+    .mockReturnValueOnce(query({ data: { title: '企画', charge: 0 } }));
+  expect(await getPublicReservationTargetDb('slug', 'p')).toMatchObject({ event_title: '企画', charge: 0 });
+});

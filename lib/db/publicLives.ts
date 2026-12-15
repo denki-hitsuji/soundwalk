@@ -56,7 +56,7 @@ export async function getPublicActLivesDb(slug: string): Promise<PublicActLives 
   const { data: rows, error: perfError } = await supabase
     .from("musician_performances")
     .select(
-      `event_date, venue_name, open_time, start_time,
+      `title, event_date, venue_name, open_time, start_time,
        details:performance_details(customer_charge_yen),
        events:events(title, charge, status)`
     )
@@ -75,7 +75,7 @@ export async function getPublicActLivesDb(slug: string): Promise<PublicActLives 
     // event_id が設定されている（＝企画に紐づく）場合は matched のみ公開。個人ライブはそのまま公開。
     .filter(({ event }) => !event || event.status === "matched")
     .map(({ row, event, details }) => ({
-      title: event?.title ?? null,
+      title: event?.title ?? row.title ?? null,
       date: row.event_date as string,
       open_time: toHm(row.open_time),
       start_time: toHm(row.start_time),

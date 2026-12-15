@@ -13,13 +13,14 @@ jest.mock("next/navigation", () => ({
 
 // Server Action モック
 jest.mock("../../lib/api/performancesAction", () => ({
-  upsertPerformance: jest.fn().mockResolvedValue({}),
+  createPerformanceWithDetailsAction: jest.fn().mockResolvedValue("p1"),
 }));
 
-const { upsertPerformance } = require("../../lib/api/performancesAction");
+import { createPerformanceWithDetailsAction } from "../../lib/api/performancesAction";
+import type { ActRow } from "@/lib/utils/acts";
 
 const sampleActs = [
-  { id: "act-1", name: "テストバンド", act_type: "band", owner_profile_id: "user-1" } as any,
+  { id: "act-1", name: "テストバンド", act_type: "band", owner_profile_id: "user-1" } as ActRow,
 ];
 
 function setupSearchParams(params: Record<string, string | null>) {
@@ -28,6 +29,7 @@ function setupSearchParams(params: Record<string, string | null>) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  localStorage.clear();
 });
 
 describe("NewPerformanceClient – returnTo リダイレクト", () => {
@@ -49,16 +51,16 @@ describe("NewPerformanceClient – returnTo リダイレクト", () => {
     const select = screen.getByRole("combobox");
     await userEvent.selectOptions(select, "act-1");
 
-    const saveButton = screen.getByRole("button", { name: "このライブを記録する" });
+    const saveButton = screen.getByRole("button", { name: "登録する" });
     await userEvent.click(saveButton);
 
     await waitFor(() => {
-      expect(upsertPerformance).toHaveBeenCalled();
+      expect(createPerformanceWithDetailsAction).toHaveBeenCalled();
       expect(mockPush).toHaveBeenCalledWith("/musician/acts/act-123");
     });
   });
 
-  it("returnTo がない場合、保存後に /musician/performances へ遷移する", async () => {
+  it("returnTo がない場合、保存後に公演詳細へ遷移する", async () => {
     setupSearchParams({
       returnTo: null,
       actId: "act-1",
@@ -75,12 +77,12 @@ describe("NewPerformanceClient – returnTo リダイレクト", () => {
     const select = screen.getByRole("combobox");
     await userEvent.selectOptions(select, "act-1");
 
-    const saveButton = screen.getByRole("button", { name: "このライブを記録する" });
+    const saveButton = screen.getByRole("button", { name: "登録する" });
     await userEvent.click(saveButton);
 
     await waitFor(() => {
-      expect(upsertPerformance).toHaveBeenCalled();
-      expect(mockPush).toHaveBeenCalledWith("/musician/performances");
+      expect(createPerformanceWithDetailsAction).toHaveBeenCalled();
+      expect(mockPush).toHaveBeenCalledWith("/musician/performances/p1");
     });
   });
 
@@ -94,10 +96,10 @@ describe("NewPerformanceClient – returnTo リダイレクト", () => {
   });
 
   it("保存ボタンは日付と名義が未入力のとき無効", () => {
-    setupSearchParams({ actId: null, returnTo: null, date: null, venue: null });
+    setupSearchParams({ actId: null, returnTo: null, date: "", venue: null });
 
     render(<NewPerformanceClient userId="user-1" myActs={sampleActs} />);
 
-    expect(screen.getByRole("button", { name: "このライブを記録する" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "登録する" })).toBeDisabled();
   });
 });

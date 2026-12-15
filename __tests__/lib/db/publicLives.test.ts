@@ -148,3 +148,16 @@ describe("getPublicActLivesDb", () => {
     expect("gte" in perfQuery).toBe(false);
   });
 });
+it.each([false, true])("personal fallback and event precedence (array=%s)", async array => {
+  mockFrom.mockReset();
+  const details = { customer_charge_yen: 2000 };
+  const event = { title: "企画", charge: 0, status: "matched" };
+  mockFrom.mockReturnValueOnce(makeQuery(["select", "eq", "maybeSingle"], { data: { acts: { id: "a", name: "ソロ" } } }))
+    .mockReturnValueOnce(makeQuery(["select", "eq", "neq", "order"], { data: [
+      { title: "個人", details: array ? [details] : details, events: null },
+      { title: "個人", details: array ? [details] : details, events: array ? [event] : event },
+    ] }));
+  const result = await getPublicActLivesDb("slug");
+  expect(result?.events[0]).toMatchObject({ title: "個人", charge: 2000 });
+  expect(result?.events[1]).toMatchObject({ title: "企画", charge: 0 });
+});

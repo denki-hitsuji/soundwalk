@@ -76,6 +76,7 @@ export async function getPerformancesInRangeDb(params: {
       id,
       event_date,
       event_id,
+      title,
       venue_name,
       memo,
       act_id,
@@ -241,6 +242,54 @@ export async function upsertPerformanceDb(params: {
   return perfId ?? "";
 }
 
+export async function createPerformanceWithDetailsDb(params: {
+  profile_id: string;
+  act_id: string;
+  event_date: string;
+  venue_name: string | null;
+  memo: string | null;
+  title: string | null;
+  open_time: string | null;
+  start_time: string | null;
+  load_in_time: string | null;
+  set_start_time: string | null;
+  set_minutes: number | null;
+  customer_charge_yen: number | null;
+  one_drink_required: boolean | null;
+}): Promise<string> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.from("musician_performances").insert({
+    profile_id: params.profile_id, act_id: params.act_id, event_date: params.event_date,
+    venue_name: params.venue_name?.trim() || null, memo: params.memo?.trim() || null,
+    title: params.title, open_time: params.open_time, start_time: params.start_time,
+  }).select("id");
+  if (error) throw error;
+  const id = data?.[0]?.id;
+  if (!id) throw new Error("登録した公演のIDを取得できませんでした");
+  const details = {
+    load_in_time: params.load_in_time, set_start_time: params.set_start_time,
+    set_minutes: params.set_minutes, customer_charge_yen: params.customer_charge_yen,
+    one_drink_required: params.one_drink_required,
+  };
+  try {
+    if (Object.values(details).some(value => value !== null)) {
+      const { error: detailsError } = await supabase.from("performance_details")
+        .upsert({ performance_id: id, ...details }, { onConflict: "performance_id" });
+      if (detailsError) throw detailsError;
+    }
+  } catch (detailsError) {
+    // 詳細の保存失敗後の再試行で、半端な公演が重複しないように戻す。
+    const { error: cleanupError } = await supabase.from("musician_performances").delete().eq("id", id);
+    if (cleanupError) throw new Error(`詳細の保存と公演の取り消しに失敗しました（公演ID: ${id}）。一覧を確認してください。`, { cause: detailsError });
+    throw detailsError;
+  }
+  await supabase.from("act_members").upsert(
+    { act_id: params.act_id, profile_id: params.profile_id, status: "active", is_admin: false },
+    { onConflict: "act_id,profile_id", ignoreDuplicates: true }
+  );
+  return id;
+}
+
 export async function updatePerformanceMemoDb(params: {
   performanceId: string;
   newMemo: string | null;
@@ -314,6 +363,7 @@ export async function upsertPerformanceDetailsDb(params: {
 const BUCKET = "performance-attachments";
 
 export async function savePerformanceDetailsFullDb(params: {
+  title?: string | null;
   performanceId: string;
   load_in_time: string | null;
   set_start_time: string | null;
@@ -331,6 +381,13 @@ export async function savePerformanceDetailsFullDb(params: {
     start_time: params.start_time
   }).eq("id", params.performanceId);
   
+  if (p_error) throw new Error(p_error.message);
+  // DB側でも条件を付け、企画に紐づく公演の個人タイトルは更新しない。
+  if (params.title !== undefined) {
+    const { error } = await supabase.from("musician_performances")
+      .update({ title: params.title }).eq("id", params.performanceId).is("event_id", null);
+    if (error) throw new Error(error.message);
+  }
   const { error:d_error } = await supabase.from("performance_details").upsert({
     performance_id: params.performanceId,
     load_in_time: params.load_in_time,
@@ -342,7 +399,6 @@ export async function savePerformanceDetailsFullDb(params: {
     notes: params.notes,
   });
 
-  if (p_error) throw new Error(p_error.message);
   if (d_error) throw new Error(d_error.message);
 }
 
@@ -656,7 +712,7 @@ export async function getMyPerformancesDb(): Promise<{ data: PerformanceWithActs
     .select(`
       id, event_date, venue_name, memo, act_id, status, status_reason,
       status_changed_at, created_at, profile_id, event_id, venue_id,
-      booking_id, offer_id, open_time, start_time,
+      booking_id, offer_id, open_time, start_time, event_title,
       details:performance_details (
         performance_id, load_in_time, set_start_time, set_end_time,
         set_minutes, customer_charge_yen, one_drink_required
@@ -693,7 +749,7 @@ export async function getMyPerformancesDb(): Promise<{ data: PerformanceWithActs
     if (Array.isArray(p.acts)) acts = p.acts.map(toActRow);
     else if (p.acts) acts = toActRow(p.acts);
 
-    const event_title = (p as any).events?.title ?? null;
+    const event_title = p.event_title ?? null;
     const act_name = Array.isArray(acts) ? (acts[0]?.name ?? null) : (acts?.name ?? null);
     const flyer_url = Array.isArray((p as any).attachments)
       ? ((p as any).attachments[0]?.file_url ?? null)

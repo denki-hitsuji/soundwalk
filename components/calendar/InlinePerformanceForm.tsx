@@ -1,7 +1,9 @@
 "use client";
 
+import { usePerformanceAct } from "@/lib/hooks/usePerformanceAct";
 import { useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { ActRow } from "@/lib/utils/acts";
 import { upsertPerformance } from "@/lib/api/performancesAction";
 
@@ -20,7 +22,8 @@ export function InlinePerformanceForm({
   onSaved,
   onCancel,
 }: InlinePerformanceFormProps) {
-  const [actId, setActId] = useState("");
+  const searchParams = useSearchParams();
+  const { actId, setActId } = usePerformanceAct(userId, myActs, searchParams.get("actId"));
   const [venueName, setVenueName] = useState("");
   const [memo, setMemo] = useState("");
   const [saving, setSaving] = useState(false);

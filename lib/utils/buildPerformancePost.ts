@@ -42,13 +42,16 @@ export function buildPerformancePost(params: {
   const open = fmtTime(performance.open_time);
   const start = fmtTime(performance.start_time);
 
-  const charge =
-    details?.customer_charge_yen != null ? `${details.customer_charge_yen}円` : "";
+  const charge = [
+    details?.customer_charge_yen != null ? `${details.customer_charge_yen}円` : "",
+    details?.one_drink_required ? "+1ドリンク" : "",
+  ].filter(Boolean).join(" ");
 
   const flyerUrl = attachments?.[0]?.file_url ?? "";
 
-  const headline = event?.title?.trim()
-    ? `【ライブ告知】${event.title.trim()}`
+  const title = event?.title?.trim() || performance.title?.trim();
+  const headline = title
+    ? `【ライブ告知】${title}`
     : "【ライブ告知】";
 
   const actName = act?.name?.trim() ? act.name.trim() : "";

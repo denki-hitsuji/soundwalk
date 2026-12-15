@@ -511,6 +511,7 @@ export type Database = {
       }
       musician_performances: {
         Row: {
+          title: string | null
           reservation_enabled: boolean
           act_id: string | null
           booking_id: string | null
@@ -530,6 +531,7 @@ export type Database = {
           venue_name: string | null
         }
         Insert: {
+          title?: string | null
           reservation_enabled?: boolean
           act_id?: string | null
           booking_id?: string | null
@@ -549,6 +551,7 @@ export type Database = {
           venue_name?: string | null
         }
         Update: {
+          title?: string | null
           reservation_enabled?: boolean
           act_id?: string | null
           booking_id?: string | null
