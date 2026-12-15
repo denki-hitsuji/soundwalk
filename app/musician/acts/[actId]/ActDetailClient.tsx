@@ -258,7 +258,7 @@ export default function ActDetailClient({user, act, performances, nextPerformanc
       {/* 公開ページ */}
       <section className="rounded border bg-white p-4 space-y-2">
         <h2 className="text-sm font-semibold text-gray-800">公開ページ</h2>
-        <ActPublicPageEditor actId={act.id} actName={act.name} />
+        <ActPublicPageEditor actId={act.id} />
       </section>
 
       {/* 削除 */}

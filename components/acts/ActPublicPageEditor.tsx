@@ -1,310 +1,160 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { supabase } from "@/lib/supabase/client";
+import { useEffect, useRef, useState } from "react";
+import { createActPublicPageAction, getActPublicPageAction, saveActPublicPageProfileAction, setActPublicPageVisibilityAction } from "@/lib/api/actPublicPagesAction";
+import { INVALID_PUBLIC_PAGE_SLUG, publicPageSlugLooksValid, type ActPublicPageRow } from "@/lib/utils/actPublicPages";
 
-type ActPublicPageRow = {
-  act_id: string;
-  slug: string;
-  is_public: boolean;
-  headline: string | null;
-  body: string | null;
-  updated_at?: string;
-};
+type Notice = { error?: boolean; text: string } | null;
+type Operation = "create" | "profile" | "visibility";
+const buttonClass = "min-h-11 rounded border px-3 py-2 text-base font-medium whitespace-nowrap disabled:opacity-60";
 
-function slugLooksValid(s: string) {
-  // twitter id っぽい: a-z0-9_ のみ、先頭は英数字、長さ3〜30
-  // 必要なら緩めてOK
-  return /^[a-z0-9][a-z0-9_]{2,29}$/.test(s);
+function Message({ notice }: { notice: Notice }) {
+  return notice ? <p role={notice.error ? "alert" : "status"} className={notice.error ? "text-red-700" : "text-gray-700"}>{notice.text}</p> : null;
 }
 
-export default function ActPublicPageEditor({
-  actId,
-  actName,
-}: {
-  actId: string;
-  actName: string;
-}) {
+export default function ActPublicPageEditor({ actId }: { actId: string }) {
+  return <Editor key={actId} actId={actId} />;
+}
+
+function Editor({ actId }: { actId: string }) {
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-
+  const [loadError, setLoadError] = useState<Notice>(null);
+  const [reload, setReload] = useState(0);
   const [row, setRow] = useState<ActPublicPageRow | null>(null);
-
-  // 新規作成用
   const [slugDraft, setSlugDraft] = useState("");
-
-  // 編集用（row がある場合）
-  const [isPublic, setIsPublic] = useState(false);
   const [headline, setHeadline] = useState("");
   const [body, setBody] = useState("");
-
-  const baseUrl = useMemo(
-    () =>
-      process.env.NEXT_PUBLIC_SITE_URL ??
-      (typeof window !== "undefined" ? window.location.origin : ""),
-    []
-  );
-
-  const publicUrl = row ? `${baseUrl}/bands/${row.slug}` : null;
-
-  const load = async () => {
-    setLoading(true);
-    try {
-      const { data, error } = await supabase
-        .from("act_public_pages")
-        .select("act_id, slug, is_public, headline, body, updated_at")
-        .eq("act_id", actId)
-        .maybeSingle();
-
-      if (error) throw error;
-
-      const r = (data ?? null) as ActPublicPageRow | null;
-      setRow(r);
-
-      if (r) {
-        setIsPublic(!!r.is_public);
-        setHeadline(r.headline ?? "");
-        setBody(r.body ?? "");
-      } else {
-        // 初期値：slug を actName から推測したければここで生成してもOK
-        setSlugDraft("");
-        setIsPublic(false);
-        setHeadline("");
-        setBody("");
-      }
-    } catch (e) {
-      console.error("act_public_pages load error", e);
-      setRow(null);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [pending, setPending] = useState<Operation | null>(null);
+  const busy = useRef(false);
+  const [notices, setNotices] = useState<Partial<Record<Operation, Notice>>>({});
+  const [copyNotice, setCopyNotice] = useState<Notice>(null);
+  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL ?? (typeof window !== "undefined" ? window.location.origin : "");
+  const publicUrl = row ? `${baseUrl}/bands/${row.slug}` : "";
 
   useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const result = await getActPublicPageAction(actId);
+        if (!active) return;
+        if (!result.ok) {
+          setLoadError({ error: true, text: result.error });
+          return;
+        }
+        setRow(result.page);
+        setHeadline(result.page?.headline ?? "");
+        setBody(result.page?.body ?? "");
+        setLoadError(null);
+      } catch {
+        if (active) setLoadError({ error: true, text: "公開ページ情報を取得できませんでした。再読込してください。" });
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
     void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [actId]);
+    return () => { active = false; };
+  }, [actId, reload]);
 
-  const createPage = async () => {
+  async function save(operation: Operation) {
+    if (busy.current) return;
     const slug = slugDraft.trim().toLowerCase();
-
-    if (!slugLooksValid(slug)) {
-      alert("slug は英小文字/数字/_ のみ、3〜30文字、先頭は英数字で指定してください。");
+    if (operation === "create" && !publicPageSlugLooksValid(slug)) {
+      setNotices(prev => ({ ...prev, create: { error: true, text: INVALID_PUBLIC_PAGE_SLUG } }));
       return;
     }
-
-    setSaving(true);
+    busy.current = true;
+    setPending(operation);
+    setNotices(prev => ({ ...prev, create: null, [operation]: null }));
     try {
-      // slug は不変運用なので、ここで確定して insert
-      const { data, error } = await supabase
-        .from("act_public_pages")
-        .insert({
-          act_id: actId,
-          slug,
-          is_public: false, // 最初は非公開で作る（事故防止）
-          headline: null,
-          body: null,
-        })
-        .select("act_id, slug, is_public, headline, body, updated_at")
-        .single();
-
-      if (error) throw error;
-
-      const r = data as ActPublicPageRow;
-      setRow(r);
-      setIsPublic(!!r.is_public);
-      setHeadline(r.headline ?? "");
-      setBody(r.body ?? "");
-
-      alert("公開ページの器を作成しました（まだ非公開です）。");
-    } catch (e: any) {
-      console.error(e);
-      // slug 重複などはここに来る
-      alert(e?.message ?? "作成に失敗しました");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const saveEdits = async () => {
-    if (!row) return;
-
-    setSaving(true);
-    try {
-      const { data, error } = await supabase
-        .from("act_public_pages")
-        .update({
-          is_public: isPublic,
-          headline: headline.trim() ? headline.trim() : null,
-          body: body.trim() ? body : null,
-        })
-        .eq("act_id", actId)
-        .select("act_id, slug, is_public, headline, body, updated_at")
-        .single();
-
-      if (error) throw error;
-      setRow(data as ActPublicPageRow);
-      alert("保存しました。");
-    } catch (e: any) {
-      console.error(e);
-      alert(e?.message ?? "保存に失敗しました");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const copyUrl = async () => {
-    if (!publicUrl) return;
-    try {
-      await navigator.clipboard.writeText(publicUrl);
-      alert("URLをコピーしました。");
+      const result = operation === "create"
+        ? await createActPublicPageAction({ actId, slug })
+        : operation === "profile"
+          ? await saveActPublicPageProfileAction({ actId, headline, body })
+          : await setActPublicPageVisibilityAction({ actId, isPublic: !row?.is_public });
+      if (!result.ok) {
+        setNotices(prev => ({ ...prev, [operation]: { error: true, text: result.error } }));
+        return;
+      }
+      // 公開切替や保存の応答で、入力中のプロフィールを上書きしない。
+      setRow(result.page);
+      const text = operation === "create" ? "公開ページを作成しました。まだ非公開です。"
+        : operation === "profile" ? "プロフィールを保存しました。"
+          : result.page.is_public ? "公開しました。" : "非公開に戻しました。";
+      setNotices(prev => ({ ...prev, [operation]: { text } }));
     } catch {
-      // clipboard が使えない環境用
-      prompt("コピーしてください", publicUrl);
+      setNotices(prev => ({ ...prev, [operation]: { error: true, text: "通信に失敗しました。もう一度お試しください。" } }));
+    } finally {
+      busy.current = false;
+      setPending(null);
     }
-  };
-
-  if (loading) {
-    return <div className="rounded border bg-white p-3 text-sm text-gray-500">公開ページ情報を読み込み中…</div>;
   }
 
+  async function copyUrl() {
+    try {
+      await navigator.clipboard.writeText(publicUrl);
+      setCopyNotice({ text: "コピーしました。" });
+    } catch {
+      setCopyNotice({ error: true, text: "コピーできませんでした。URLを長押ししてコピーしてください。" });
+    }
+  }
+
+  function reloadPage() {
+    setLoading(true);
+    setNotices({});
+    setCopyNotice(null);
+    setReload(value => value + 1);
+  }
+
+  if (loading) return <p className="text-gray-700">公開ページ情報を読み込み中…</p>;
+  if (loadError) return <div className="space-y-2 text-gray-700"><Message notice={loadError} /><button type="button" className={buttonClass} onClick={reloadPage}>再読込</button></div>;
+
   return (
-    <section className="rounded border bg-white p-3 space-y-3">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="text-sm font-semibold">公開ページ</div>
-          <div className="text-[11px] text-gray-600">
-            プロフィールと今後のライブ予定を、URLで共有できます。
-            （未確定のライブは公開されません）。
-          </div>
-        </div>
-      </div>
-
+    <div className="min-w-0 space-y-4 text-gray-700">
+      <p className="text-sm text-gray-700">プロフィールと今後のライブ予定を、URLで共有できます。（未確定のライブは公開されません）</p>
+      <Message notice={notices.create ?? null} />
       {!row ? (
-        <div className="space-y-2">
-          <div className="text-[11px] text-gray-600">URLの末尾を決めて、公開ページを作成します。</div>
-
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="flex-1">
-              <div className="text-[11px] text-gray-500 mb-1">slug</div>
-              <input
-                value={slugDraft}
-                onChange={(e) => setSlugDraft(e.target.value)}
-                placeholder="例: the_holidays"
-                className="w-full rounded border px-3 py-2 text-sm"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-              />
-              <div className="mt-1 text-[11px] text-gray-500">
-                英小文字/数字/_、3〜30文字。URLは <span className="font-mono">{baseUrl}/bands/&lt;slug&gt;</span>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => void createPage()}
-              disabled={saving}
-              className={[
-                "shrink-0 rounded bg-blue-600 px-3 py-2 text-sm font-medium text-white",
-                saving ? "opacity-60" : "hover:bg-blue-700",
-              ].join(" ")}
-            >
-              {saving ? "作成中…" : "公開ページを作る"}
-            </button>
-          </div>
+        <div className="space-y-2 text-gray-700">
+          <p className="text-sm text-gray-700">URLの末尾を決めて、公開ページを作成します。</p>
+          <label className="block text-gray-700">URLの末尾
+            <input value={slugDraft} onChange={e => setSlugDraft(e.target.value)} placeholder="例: the_holidays" className="mt-1 w-full rounded border px-3 py-2 text-base font-normal text-gray-900" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+          </label>
+          <p className="break-all text-sm text-gray-700">英小文字/数字/_、3〜30文字。URLは {baseUrl}/bands/&lt;slug&gt;</p>
+          <button type="button" onClick={() => void save("create")} disabled={!!pending} className={`${buttonClass} bg-blue-600 text-white`}>{pending === "create" ? "作成中…" : "公開ページを作る"}</button>
         </div>
       ) : (
-        <div className="space-y-3">
-          {/* URL表示 */}
-          <div className="rounded border bg-gray-50 p-2">
-            <div className="text-[11px] text-gray-600">公開URL</div>
-            <div className="mt-1 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0 text-sm font-mono break-all">{publicUrl}</div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => void copyUrl()}
-                  className="rounded border bg-white px-2 py-1 text-[11px] hover:bg-gray-50"
-                >
-                  コピー
-                </button>
-                <a
-                  href={publicUrl ?? "#"}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="rounded border bg-white px-2 py-1 text-[11px] hover:bg-gray-50"
-                >
-                  開く
-                </a>
-              </div>
-            </div>
-            <div className="mt-1 text-[11px] text-gray-500">
-              slug: <span className="font-mono">{row.slug}</span>（変更不可）
-            </div>
+        <>
+          <div className="space-y-2 text-gray-700">
+            <span className={`inline-block whitespace-nowrap rounded px-2 py-1 font-medium ${row.is_public ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-700"}`}>{row.is_public ? "公開中" : "非公開"}</span>
+            <p className="text-gray-700">{row.is_public ? "URLを知っている人は誰でも見られます。" : "このページはまだ誰にも見えません。URLを開いても表示されません。"}</p>
+            <button type="button" onClick={() => void save("visibility")} disabled={!!pending} className={`${buttonClass} ${row.is_public ? "bg-white text-gray-700" : "bg-blue-600 text-white"}`}>
+              {pending === "visibility" ? (row.is_public ? "非公開に戻しています…" : "公開中にしています…") : row.is_public ? "非公開に戻す" : "公開する"}
+            </button>
+            <Message notice={notices.visibility ?? null} />
           </div>
-
-          {/* 公開ON/OFF */}
-          <label className="flex items-center gap-2">
-            公開：
-            <input
-              type="checkbox"
-              checked={isPublic}
-              onChange={(e) => setIsPublic(e.target.checked)}
-            />
-            <span className="text-[11px] text-gray-600">
-              {isPublic ? "公開する（誰でも閲覧可）" : "非公開（URLを知っていても表示されない）"}
-            </span>
+          <div className="space-y-2 rounded border bg-gray-50 p-3 text-gray-700">
+            <p className="text-sm text-gray-700">公開URL</p>
+            <p className="break-all font-mono text-base text-gray-800">{publicUrl}</p>
+            <div className="flex flex-wrap gap-2 text-gray-700">
+              <button type="button" onClick={() => void copyUrl()} className={`${buttonClass} bg-white text-gray-700`}>コピー</button>
+              {row.is_public && <a href={publicUrl} target="_blank" rel="noreferrer" className={`${buttonClass} inline-flex items-center bg-white text-gray-700`}>開く</a>}
+            </div>
+            {!row.is_public && <p className="text-sm text-gray-700">公開すると、このURLで見られるようになります。</p>}
+            <p className="break-all text-sm text-gray-700">URLの末尾: {row.slug}（変更不可）</p>
+            <Message notice={copyNotice} />
+          </div>
+          <label className="block text-gray-700">見出し（任意）
+            <input value={headline} onChange={e => setHeadline(e.target.value)} className="mt-1 w-full rounded border px-3 py-2 text-base font-normal text-gray-900" placeholder="例：茨城を拠点に活動するロックバンド" />
           </label>
-
-          {/* 公開用プロフィール（案B） */}
-          <div className="space-y-2">
-            <div>
-              <div className="text-[11px] text-gray-500 mb-1">見出し（任意）</div>
-              <input
-                value={headline}
-                onChange={(e) => setHeadline(e.target.value)}
-                className="w-full rounded border px-3 py-2 text-sm"
-                placeholder="例：茨城を拠点に活動するロックバンド"
-              />
-            </div>
-
-            <div>
-              <div className="text-[11px] text-gray-500 mb-1">本文（任意）</div>
-              <textarea
-                value={body}
-                onChange={(e) => setBody(e.target.value)}
-                className="w-full rounded border px-3 py-2 text-sm min-h-[140px]"
-                placeholder="バンド紹介、サウンドの特徴、連絡先など"
-              />
-            </div>
+          <label className="block text-gray-700">本文（任意）
+            <textarea value={body} onChange={e => setBody(e.target.value)} className="mt-1 min-h-[140px] w-full rounded border px-3 py-2 text-base font-normal text-gray-900" placeholder="バンド紹介、サウンドの特徴、連絡先など" />
+          </label>
+          <div className="flex flex-wrap gap-2 text-gray-700">
+            <button type="button" onClick={() => void save("profile")} disabled={!!pending} className={`${buttonClass} bg-blue-600 text-white`}>{pending === "profile" ? "保存中…" : "プロフィールを保存"}</button>
+            <button type="button" onClick={reloadPage} disabled={!!pending} className={`${buttonClass} bg-white text-gray-700`}>入力を元に戻す</button>
           </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void saveEdits()}
-              disabled={saving}
-              className={[
-                "rounded bg-blue-600 px-3 py-2 text-sm font-medium text-white",
-                saving ? "opacity-60" : "hover:bg-blue-700",
-              ].join(" ")}
-            >
-              {saving ? "保存中…" : "保存"}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => void load()}
-              disabled={saving}
-              className="rounded border bg-white px-3 py-2 text-sm hover:bg-gray-50"
-            >
-              再読込
-            </button>
-          </div>
-
-        </div>
+          <Message notice={notices.profile ?? null} />
+        </>
       )}
-    </section>
+    </div>
   );
 }
