@@ -493,20 +493,7 @@ export default function PerformanceDetailClient(props: {
             ) : (
               <div className="text-base font-bold">{actLabel}</div>
             )}
-            <ReassignPerformanceAct
-              performanceId={performanceId} profileId={performance.profile_id}
-              currentProfileId={currentProfileId} eventId={performance.event_id}
-              actId={performance.act_id} actName={act?.name ?? "なし"} acts={props.myActs ?? []}
-              hasSetlistSongs={props.setlistItems.length > 0}
-              hasLinkedRehearsals={props.rehearsals.some(r => r.performance_id === performanceId)}
-              reservationEnabled={reservationEnabled}
-              onSuccess={nextAct => {
-                setPerformance(p => ({ ...p, act_id: nextAct.id }));
-                setAct(nextAct);
-                setPrepTasks(tasks => tasks.map(task => ({ ...task, act_id: nextAct.id })));
-                router.refresh();
-              }}
-            />
+
           </div>
 
           <div className="grid gap-2">
@@ -545,6 +532,21 @@ export default function PerformanceDetailClient(props: {
             )}
           </div>
         </div>
+
+        <ReassignPerformanceAct
+          performanceId={performanceId} profileId={performance.profile_id}
+          currentProfileId={currentProfileId} eventId={performance.event_id}
+          actId={performance.act_id} actName={act?.name ?? "なし"} acts={props.myActs ?? []}
+          hasSetlistSongs={props.setlistItems.length > 0}
+          hasLinkedRehearsals={props.rehearsals.some(r => r.performance_id === performanceId)}
+          reservationEnabled={reservationEnabled}
+          onSuccess={nextAct => {
+            setPerformance(p => ({ ...p, act_id: nextAct.id }));
+            setAct(nextAct);
+            setPrepTasks(tasks => tasks.map(task => ({ ...task, act_id: nextAct.id })));
+            router.refresh();
+          }}
+        />
 
         <div className="mt-4">
           {performance.event_id ? (
