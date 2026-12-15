@@ -33,3 +33,19 @@ describe("getNextPerformanceServerDb", () => {
     expect(mockGetCurrentUser).not.toHaveBeenCalled();
   });
 });
+
+jest.mock("@/lib/db/acts", () => ({ getMyActsDb: jest.fn(async () => [{ id: "my-act" }]) }));
+import { getPerformancesInRangeDb } from "@/lib/db/performances";
+it.each([false, true])("range lookup preserves scope and optionally includes canceled records (%s)", async includeCanceled => {
+  const query = {
+    select: jest.fn(), in: jest.fn(), gte: jest.fn(), lte: jest.fn(), neq: jest.fn(),
+    order: jest.fn().mockResolvedValue({ data: [], error: null }),
+  };
+  for (const method of ["select", "in", "gte", "lte", "neq"] as const) query[method].mockReturnValue(query);
+  mockFrom.mockReturnValue(query);
+  await getPerformancesInRangeDb({ startDate: "2026-01-01", endDate: "2026-12-31", includeCanceled });
+  expect(query.in).toHaveBeenCalledWith("act_id", ["my-act"]);
+  expect(query.gte).toHaveBeenCalledWith("event_date", "2026-01-01");
+  expect(query.lte).toHaveBeenCalledWith("event_date", "2026-12-31");
+  expect(query.neq).toHaveBeenCalledTimes(includeCanceled ? 0 : 1);
+});

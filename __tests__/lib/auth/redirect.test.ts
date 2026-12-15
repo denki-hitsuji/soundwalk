@@ -5,7 +5,7 @@ describe("sanitizeNextPath", () => {
     expect(sanitizeNextPath("/foo")).toBe("/foo");
   });
 
-  it.each(["https://evil.com", "//evil.com", null])(
+  it.each(["https://evil.com", "//evil.com", "/\\evil.com", "/\n/evil.com", null])(
     "uses the fallback for %p",
     (raw) => {
       expect(sanitizeNextPath(raw)).toBe("/musician");

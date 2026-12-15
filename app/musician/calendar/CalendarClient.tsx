@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { PerformanceWithActs } from "@/lib/db/performances";
 import { ActRow } from "@/lib/utils/acts";
 import { RehearsalRow } from "@/lib/utils/rehearsals";
@@ -99,6 +100,9 @@ export default function CalendarClient({
 
   return (
     <div className="max-w-4xl mx-auto">
+      <Link href="/musician/calendar/import" className="inline-block mb-4 rounded bg-blue-600 px-4 py-2 text-sm text-white">
+        Googleカレンダーからライブを登録
+      </Link>
       {/* ヘッダー: 前月/次月ボタン */}
       <header className="flex items-center justify-between mb-4">
         <button

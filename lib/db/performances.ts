@@ -62,13 +62,14 @@ export async function getMyUpcomingPerformancesDb(todayStr?: string) {
 export async function getPerformancesInRangeDb(params: {
   startDate: string;  // YYYY-MM-DD
   endDate: string;    // YYYY-MM-DD
+  includeCanceled?: boolean;
 }) {
   const supabase = await createSupabaseServerClient();
   const myActs = await getMyActsDb().then((acts) => acts.map((a) => a.id));
 
   if (myActs.length === 0) return [];
 
-  const { data, error } = await supabase
+  let query = supabase
     .from("musician_performances")
     .select(
       `
@@ -89,9 +90,9 @@ export async function getPerformancesInRangeDb(params: {
     )
     .in("act_id", myActs)
     .gte("event_date", params.startDate)
-    .lte("event_date", params.endDate)
-    .neq("status", "canceled")
-    .order("event_date", { ascending: true });
+    .lte("event_date", params.endDate);
+  if (!params.includeCanceled) query = query.neq("status", "canceled");
+  const { data, error } = await query.order("event_date", { ascending: true });
 
   if (error) throw error;
   return toPerformanceWithActsArrayPlain(data);

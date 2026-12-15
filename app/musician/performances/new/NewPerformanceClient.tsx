@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toYmdLocal } from "@/lib/utils/date";
@@ -8,6 +8,7 @@ import { upsertPerformance } from "@/lib/api/performancesAction";
 import { ActRow } from "@/lib/utils/acts";
 import { hasMissingRequired } from "@/lib/forms/required";
 import { RequiredLabel } from "@/components/forms/RequiredLabel";
+import { sanitizeNextPath } from "@/lib/auth/redirect";
 
 /** -------------------------
  * 必須項目定義（ここが唯一の真実）
@@ -29,12 +30,13 @@ type Props = {
 export default function NewPerformanceClient({ userId, myActs }: Props) {
   const router = useRouter();
   const sp = useSearchParams();
+  const returnTo = sanitizeNextPath(sp.get("returnTo"), "/musician/performances");
 
   // 初期値（クイックバー対応）
   const [eventDate, setEventDate] = useState(sp.get("date") ?? toYmdLocal());
   const [actId, setActId] = useState(sp.get("actId") ?? "");
   const [venueName, setVenueName] = useState(sp.get("venue") ?? "");
-  const [memo, setMemo] = useState("");
+  const [memo, setMemo] = useState(sp.get("memo") ?? "");
   const [saving, setSaving] = useState(false);
 
   const noActs = myActs.length === 0;
@@ -89,8 +91,7 @@ export default function NewPerformanceClient({ userId, myActs }: Props) {
       return;
     }
 
-    const returnTo = sp.get("returnTo");
-    router.push(returnTo ?? "/musician/performances");
+    router.push(returnTo);
   };
 
   return (
@@ -199,6 +200,14 @@ export default function NewPerformanceClient({ userId, myActs }: Props) {
           className="mt-2 bg-blue-600 text-white px-4 py-2 rounded text-sm disabled:opacity-50"
         >
           {saving ? "保存中…" : "このライブを記録する"}
+        </button>
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => router.push(returnTo)}
+          className="ml-3 px-4 py-2 border rounded text-sm disabled:opacity-50"
+        >
+          キャンセル
         </button>
       </div>
     </main>

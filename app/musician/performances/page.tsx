@@ -89,12 +89,17 @@ if (activePerformances.length > 0) {
           </p>
         </div>
 
+        <div className="flex flex-wrap gap-2">
+        <Link href="/musician/calendar/import" className="inline-flex items-center rounded border border-blue-600 px-3 py-1.5 text-xs font-medium text-blue-700">
+          Googleカレンダーから登録
+        </Link>
         <Link
           href="/musician/performances/new"
           className="shrink-0 inline-flex items-center rounded bg-blue-600 px-3 py-1.5 text-xs font-medium text-white"
         >
           + 新規登録
         </Link>
+        </div>
       </header>
 
       <PerformancesClient userId={user?.id} performances={performances}
