@@ -7,7 +7,7 @@ jest.mock('@/app/musician/performances/[performanceId]/PerformanceDetailClient',
 jest.mock('@/lib/auth/session.server', () => ({ getCurrentUser: async () => ({ id: 'user' }) }));
 jest.mock('@/lib/api/venues', () => ({ getMyOwnerVenues: async () => [] }));
 jest.mock('@/lib/api/events', () => ({ getEventActs: jest.fn(), getEventById: jest.fn() }));
-jest.mock('@/lib/api/acts', () => ({ getActById: jest.fn(), getAllActs: jest.fn() }));
+jest.mock('@/lib/api/acts', () => ({ getMyActs: jest.fn(async () => [{ id: "my-act", name: "My act" }]), getActById: jest.fn(), getAllActs: jest.fn() }));
 jest.mock('@/lib/api/performances', () => ({ getMyPerformanceById: jest.fn(), getDetailsForPerformance: async () => null, getPerformanceAttachments: async () => [], getPerformanceMessages: async () => [] }));
 jest.mock('@/lib/api/setlistsAction', () => ({ getSetlistByPerformanceId: async () => null, getSetlistItems: jest.fn() }));
 jest.mock('@/lib/db/songs', () => ({ getSongsByActIdsDb: jest.fn() }));
@@ -21,6 +21,7 @@ it('loads reservation settings separately and supports performances without an a
   const element = await PerformanceDetailPage({ params: Promise.resolve({ performanceId: 'p' }) });
   expect(element.props.reservationSettings).toEqual({ slug: null, enabled: false });
   expect(element.props.reservations).toEqual([]);
+  expect(element.props.myActs).toEqual([{ id: "my-act", name: "My act" }]);
   expect(getActById).not.toHaveBeenCalled();
   expect(getReservationsForPerformanceDb).toHaveBeenCalledWith('p');
 });

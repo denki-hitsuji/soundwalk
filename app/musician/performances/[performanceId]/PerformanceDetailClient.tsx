@@ -1,5 +1,6 @@
 "use client";
 
+import { ReassignPerformanceAct } from "@/components/performances/ReassignPerformanceAct";
 import { dueDateFor } from "@/lib/utils/prepTasks";
 import { PrepChecklist } from "@/components/performances/PrepChecklist";
 import { addPrepTaskAction, deletePrepTaskAction, updatePrepTaskDoneAction } from "@/lib/api/prepTasksAction";
@@ -48,6 +49,7 @@ import { buildEventPost } from "@/lib/utils/buildEventPost";
 import { SharePostPreview } from "@/components/share/SharePostPreview";
 
 export default function PerformanceDetailClient(props: {
+  myActs?: ActRow[];
   prepTasks?: PrepTaskRow[];
   prepToday?: string;
   reservationSettings: { slug: string | null; enabled: boolean };
@@ -78,7 +80,8 @@ export default function PerformanceDetailClient(props: {
   const [reservationEnabled, setReservationEnabled] = useState(props.reservationSettings.enabled);
   const [reservations, setReservations] = useState(props.reservations);
 
-  const { performanceId, act, event, venues, currentProfileId } = props;
+  const { performanceId, event, venues, currentProfileId } = props;
+  const [act, setAct] = useState(props.act);
 
   const isOrganizer = useMemo(() => {
     return !!event && !!currentProfileId && event.organizer_profile_id === currentProfileId;
@@ -111,6 +114,17 @@ export default function PerformanceDetailClient(props: {
         }
     );
   });
+
+  const [serverActId, setServerActId] = useState(props.performance.act_id);
+  if (serverActId !== props.performance.act_id) {
+    setServerActId(props.performance.act_id);
+    // 名義変更の refresh では編集中の日時等を保ち、名義に依存する state を同期する。
+    setPerformance(p => ({ ...p, act_id: props.performance.act_id }));
+    setAct(props.act);
+    setPrepTasks(props.prepTasks ?? []);
+    setReservationEnabled(props.reservationSettings.enabled);
+    setReservations(props.reservations);
+  }
 
   const coreEditorRef = useRef<PersonalPerformanceCoreEditorHandle>(null);
 
@@ -479,6 +493,20 @@ export default function PerformanceDetailClient(props: {
             ) : (
               <div className="text-base font-bold">{actLabel}</div>
             )}
+            <ReassignPerformanceAct
+              performanceId={performanceId} profileId={performance.profile_id}
+              currentProfileId={currentProfileId} eventId={performance.event_id}
+              actId={performance.act_id} actName={act?.name ?? "なし"} acts={props.myActs ?? []}
+              hasSetlistSongs={props.setlistItems.length > 0}
+              hasLinkedRehearsals={props.rehearsals.some(r => r.performance_id === performanceId)}
+              reservationEnabled={reservationEnabled}
+              onSuccess={nextAct => {
+                setPerformance(p => ({ ...p, act_id: nextAct.id }));
+                setAct(nextAct);
+                setPrepTasks(tasks => tasks.map(task => ({ ...task, act_id: nextAct.id })));
+                router.refresh();
+              }}
+            />
           </div>
 
           <div className="grid gap-2">
@@ -766,6 +794,7 @@ export default function PerformanceDetailClient(props: {
 
             {/* setlist */}
             <SetlistSection
+              key={props.performance.act_id ?? "no-act"}
               performanceId={performanceId}
               setlist={props.setlist}
               items={props.setlistItems}

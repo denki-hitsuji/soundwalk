@@ -8,7 +8,7 @@ import { getMyOwnerVenues } from "@/lib/api/venues";
 import type { AttachmentRow } from "@/lib/utils/acts";
 import { toPerformanceRowPlain } from "@/lib/utils/performance";
 import { getEventActs, getEventById } from "@/lib/api/events";
-import { getActById, getAllActs } from "@/lib/api/acts";
+import { getMyActs, getActById, getAllActs } from "@/lib/api/acts";
 import { getDetailsForPerformance, getMyPerformanceById, getPerformanceAttachments, getPerformanceMessages } from "@/lib/api/performances";
 import { getSetlistByPerformanceId, getSetlistItems } from "@/lib/api/setlistsAction";
 import { getSongsByActIdsDb } from "@/lib/db/songs";
@@ -94,6 +94,7 @@ export default async function PerformanceDetailPage({ params }: {
 
   return (
     <PerformanceDetailClient
+      myActs={user ? await getMyActs() : []}
       prepTasks={Object.values(prep[performanceId] ?? {})}
       prepToday={todayJst()}
       reservationSettings={reservationSettings}

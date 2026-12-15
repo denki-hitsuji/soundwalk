@@ -100,3 +100,89 @@ describe("create with details", () => {
     expect(q.eq).toHaveBeenCalledWith("id", "p1");
   });
 });
+
+jest.mock("@/lib/db/reservations", () => ({ getPublicReservationSlugDb: jest.fn() }));
+import { getPublicReservationSlugDb } from "@/lib/db/reservations";
+import { reassignPerformanceActDb } from "@/lib/db/performances";
+function reassignQuery(result: object) {
+  return Object.assign(writeQuery(result), { maybeSingle: jest.fn().mockResolvedValue(result) });
+}
+describe("reassignPerformanceActDb", () => {
+  const performance = { id: "p", profile_id: "u", event_id: null, act_id: "old", reservation_enabled: false };
+  const params = { performanceId: "p", actId: "my-act" };
+  beforeEach(() => {
+    mockFrom.mockReset();
+    mockGetCurrentUser.mockResolvedValue({ id: "u" });
+    (getPublicReservationSlugDb as jest.Mock).mockReset().mockResolvedValue("new-slug");
+  });
+  it("requires login", async () => {
+    mockGetCurrentUser.mockResolvedValue(null);
+    expect(await reassignPerformanceActDb(params)).toEqual({ ok: false, error: expect.stringContaining("ログイン") });
+    expect(mockFrom).not.toHaveBeenCalled();
+  });
+  it.each([
+    [{ profile_id: "other" }, "my-act", "権限"],
+    [{ event_id: "event" }, "my-act", "イベント"],
+    [{}, "other-act", "自分の名義"],
+    [{ reservation_enabled: true }, "my-act", "公開ページ"],
+  ])("rejects disallowed changes %s", async (patch, actId, message) => {
+    const q = reassignQuery({ data: { ...performance, ...patch }, error: null });
+    mockFrom.mockReturnValue(q);
+    (getPublicReservationSlugDb as jest.Mock).mockResolvedValue(null);
+    expect(await reassignPerformanceActDb({ ...params, actId })).toEqual({ ok: false, error: expect.stringContaining(message) });
+    expect(q.update).not.toHaveBeenCalled();
+    expect(q.upsert).not.toHaveBeenCalled();
+  });
+  it("does not write for the same act, even without a public page", async () => {
+    const q = reassignQuery({ data: { ...performance, act_id: "my-act", reservation_enabled: true } });
+    mockFrom.mockReturnValue(q);
+    expect(await reassignPerformanceActDb(params)).toMatchObject({ ok: true });
+    expect(q.update).not.toHaveBeenCalled();
+    expect(q.upsert).not.toHaveBeenCalled();
+    expect(getPublicReservationSlugDb).not.toHaveBeenCalled();
+  });
+  function setup(options: { tasks?: boolean; perfZero?: boolean; taskZero?: boolean; memberError?: boolean; enabled?: boolean } = {}) {
+    const tasks = options.tasks === false ? [] : [{ id: "t", act_id: "old" }];
+    const read = reassignQuery({ data: { ...performance, reservation_enabled: options.enabled ?? false, status: "canceled" } });
+    const taskRead = reassignQuery({ data: tasks });
+    const members = reassignQuery({ error: options.memberError ? new Error("membership") : null });
+    const taskUpdate = reassignQuery({ data: options.taskZero ? [] : tasks });
+    const perfUpdate = reassignQuery({ data: options.perfZero ? null : { id: "p" } });
+    const restore = reassignQuery({ data: { id: "t" } });
+    mockFrom.mockReturnValueOnce(read).mockReturnValueOnce(taskRead).mockReturnValueOnce(members)
+      .mockReturnValueOnce(taskUpdate);
+    if (!options.taskZero) mockFrom.mockReturnValueOnce(perfUpdate);
+    mockFrom.mockReturnValueOnce(restore);
+    return { members, taskUpdate, perfUpdate, restore };
+  }
+  it.each([false, true])("updates tasks and performance regardless of status (reservations %s)", async enabled => {
+    const { members, taskUpdate, perfUpdate } = setup({ enabled });
+    expect(await reassignPerformanceActDb(params)).toMatchObject({ ok: true, act: { id: "my-act" }, previousActId: "old" });
+    expect(members.upsert).toHaveBeenCalledWith({ act_id: "my-act", profile_id: "u", status: "active", is_admin: false }, { onConflict: "act_id,profile_id", ignoreDuplicates: true });
+    expect(taskUpdate.update).toHaveBeenCalledWith({ act_id: "my-act" });
+    expect(taskUpdate.eq).toHaveBeenCalledWith("performance_id", "p");
+    expect(perfUpdate.update).toHaveBeenCalledWith({ act_id: "my-act" });
+    expect(perfUpdate.eq).toHaveBeenCalledWith("profile_id", "u");
+    expect(perfUpdate.eq).toHaveBeenCalledWith("act_id", "old");
+    expect(perfUpdate.is).toHaveBeenCalledWith("event_id", null);
+    expect(mockFrom.mock.calls.map(call => call[0])).toEqual(["musician_performances", "performance_prep_tasks", "act_members", "performance_prep_tasks", "musician_performances"]);
+    if (enabled) expect(getPublicReservationSlugDb).toHaveBeenCalledWith("my-act");
+  });
+  it("allows a performance with no prep tasks", async () => {
+    setup({ tasks: false });
+    expect(await reassignPerformanceActDb(params)).toMatchObject({ ok: true });
+  });
+  it.each([{ perfZero: true }, { taskZero: true }])("rejects zero updates and restores prep tasks %s", async options => {
+    const { restore } = setup(options);
+    await expect(reassignPerformanceActDb(params)).rejects.toThrow("更新できません");
+    expect(restore.update).toHaveBeenCalledWith({ act_id: "old" });
+    expect(restore.eq).toHaveBeenCalledWith("id", "t");
+  });
+  it("still reassigns when adding the membership row is refused (RLS allows admins only)", async () => {
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    const { taskUpdate } = setup({ memberError: true });
+    await expect(reassignPerformanceActDb(params)).resolves.toMatchObject({ ok: true });
+    expect(taskUpdate.update).toHaveBeenCalledWith({ act_id: "my-act" });
+    warn.mockRestore();
+  });
+});

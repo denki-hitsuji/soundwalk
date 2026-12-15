@@ -3,7 +3,7 @@ import { updatePrepTaskDoneAction } from "./prepTasksAction";
 import { parsePerformanceForm, type PerformanceFormInput } from "@/lib/utils/performanceForm";
 import { getCurrentUser } from "@/lib/auth/session.server";
 import { revalidatePath } from "next/cache";
-import { createPerformanceWithDetailsDb, acceptOfferDb, deletePerformanceAttachmentDb, deletePerformanceMemoDb, deletePerformanceMessageDb, deletePersonalPerformanceDb, ensureAndFetchPrepMapDb, postPerformanceMessageDb, savePerformanceDetailsFullDb, updatePerformanceMemoDb, updatePerformanceMessageDb, uploadPerformanceFlyerDb, upsertPerformanceDb, upsertPerformanceDetailsDb, withdrawFromEventDb } from "../db/performances";
+import { reassignPerformanceActDb, createPerformanceWithDetailsDb, acceptOfferDb, deletePerformanceAttachmentDb, deletePerformanceMemoDb, deletePerformanceMessageDb, deletePersonalPerformanceDb, ensureAndFetchPrepMapDb, postPerformanceMessageDb, savePerformanceDetailsFullDb, updatePerformanceMemoDb, updatePerformanceMessageDb, uploadPerformanceFlyerDb, upsertPerformanceDb, upsertPerformanceDetailsDb, withdrawFromEventDb } from "../db/performances";
 import { redirect } from "next/navigation";
 
 export async function updatePrepTaskDone(params: { taskId: string; nextDone: boolean; userId: string | null; }) {
@@ -131,4 +131,20 @@ export async function createPerformanceWithDetailsAction(params: PerformanceForm
   revalidatePath("/musician/performances");
   revalidatePath("/musician/calendar");
   return id;
+}
+
+export async function reassignPerformanceActAction(params: { performanceId: string; actId: string }) {
+  try {
+    const result = await reassignPerformanceActDb(params);
+    if (!result.ok) return result;
+    revalidatePath(`/musician/performances/${params.performanceId}`);
+    revalidatePath("/musician/performances");
+    for (const id of new Set([result.previousActId, result.act.id])) {
+      if (id) revalidatePath(`/musician/acts/${id}`);
+    }
+    return { ok: true as const, act: result.act };
+  } catch (error) {
+    console.error("出演名義の変更に失敗", error);
+    return { ok: false as const, error: "出演名義の変更に失敗しました。再読み込みしてお試しください。" };
+  }
 }

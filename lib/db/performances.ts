@@ -1,5 +1,6 @@
 "use server"
 import "server-only";
+import { getPublicReservationSlugDb } from "./reservations";
 import { ensurePrepTasksDb, getPrepTasksMapDb } from "./prepTasks";
 import { cache } from "react";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -762,4 +763,57 @@ export async function getNextPerformanceServerDb(todayStr?: string, actIds?: str
 
   if (error) throw new Error(`musician_performances select failed: ${toPlainError(error).message}`);
   return (data?.[0] ?? null) as PerformanceWithActs | null;
+}
+
+export async function reassignPerformanceActDb(params: { performanceId: string; actId: string }) {
+  const fail = (error: string) => ({ ok: false as const, error });
+  const user = await getCurrentUser();
+  if (!user) return fail("ログインが必要です。");
+  const db = await createSupabaseServerClient();
+  const { data: performance, error } = await db.from("musician_performances")
+    .select("id, profile_id, event_id, act_id, reservation_enabled").eq("id", params.performanceId).maybeSingle();
+  if (error) throw error;
+  if (!performance || performance.profile_id !== user.id) return fail("このライブの名義を変更する権限がありません。");
+  if (performance.event_id !== null) return fail("イベント経由の出演は名義を変更できません。");
+  const act = (await getMyActsDb()).find(a => a.id === params.actId);
+  if (!act) return fail("自分の名義を選択してください。");
+  const success = { ok: true as const, act, previousActId: performance.act_id as string | null };
+  if (performance.act_id === act.id) return success;
+  if (performance.reservation_enabled && !await getPublicReservationSlugDb(act.id)) {
+    return fail("付け替え先の名義に公開ページがありません。先に予約受付を止めるか、付け替え先の公開ページを有効にしてください");
+  }
+  const { data: tasks, error: tasksError } = await db.from("performance_prep_tasks")
+    .select("id, act_id").eq("performance_id", params.performanceId);
+  if (tasksError) throw tasksError;
+  // act_members の INSERT は管理者だけに許可されている（RLS）。付け替えの権限は公演の所有で足りるので、
+  // 既存の登録処理と同じく、メンバー追加の失敗では付け替えを止めない。
+  const { error: memberError } = await db.from("act_members").upsert(
+    { act_id: act.id, profile_id: user.id, status: "active", is_admin: false },
+    { onConflict: "act_id,profile_id", ignoreDuplicates: true }
+  );
+  if (memberError) console.warn("出演名義変更時のメンバー追加をスキップ", memberError.message);
+  // メンバー登録→タスク→本体の順にし、失敗時はタスクを戻して本体だけ変更済みになる状態を避ける。
+  try {
+    const { data: updatedTasks, error: updateTasksError } = await db.from("performance_prep_tasks")
+      .update({ act_id: act.id }).eq("performance_id", params.performanceId).select("id");
+    if (updateTasksError) throw updateTasksError;
+    if ((tasks ?? []).some(task => !updatedTasks?.some(updated => updated.id === task.id))) {
+      throw new Error("準備タスクを更新できませんでした。");
+    }
+    let query = db.from("musician_performances").update({ act_id: act.id })
+      .eq("id", params.performanceId).eq("profile_id", user.id).is("event_id", null)
+      .eq("reservation_enabled", performance.reservation_enabled);
+    query = performance.act_id === null ? query.is("act_id", null) : query.eq("act_id", performance.act_id);
+    const { data: updated, error: updateError } = await query.select("id").maybeSingle();
+    if (updateError) throw updateError;
+    if (!updated) throw new Error("ライブを更新できませんでした。再読み込みしてお試しください。");
+  } catch (updateError) {
+    for (const task of tasks ?? []) {
+      const { data: restored, error: restoreError } = await db.from("performance_prep_tasks")
+        .update({ act_id: task.act_id }).eq("id", task.id).eq("act_id", act.id).select("id").maybeSingle();
+      if (restoreError || !restored) console.error("出演名義変更後の準備タスク復元に失敗", task.id, restoreError);
+    }
+    throw updateError;
+  }
+  return success;
 }

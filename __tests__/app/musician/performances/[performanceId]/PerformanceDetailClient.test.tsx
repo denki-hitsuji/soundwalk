@@ -6,7 +6,7 @@ import { toPerformanceRowPlain } from "@/lib/utils/performance";
 import type { EventRow } from "@/lib/utils/events";
 import type { ComponentProps } from "react";
 jest.mock("next/navigation", () => ({ useRouter: () => ({ refresh: jest.fn() }) }));
-jest.mock("@/lib/api/performancesAction", () => ({ savePerformanceDetailsFullAction: jest.fn() }));
+jest.mock("@/lib/api/performancesAction", () => ({ reassignPerformanceActAction: jest.fn(), savePerformanceDetailsFullAction: jest.fn() }));
 jest.mock("@/lib/api/reservationsAction", () => ({ setReservationEnabledAction: jest.fn().mockResolvedValue(undefined) }));
 jest.mock("@/components/performances/PerformanceMemoEditor", () => ({ PerformanceMemoEditor: () => null }));
 jest.mock("@/components/CoreInfoEditor", () => ({ CoreInfoEditor: () => null }));
@@ -97,4 +97,25 @@ it("connects detail checklist callbacks to actions and keeps returned tasks", as
   fireEvent.click(screen.getByText("項目を追加")); fireEvent.change(screen.getByLabelText("ラベル"), { target: { value: "告知投稿" } }); fireEvent.click(screen.getByRole("button", { name: "追加" }));
   await screen.findByText("告知投稿"); expect(addPrepTaskAction).toHaveBeenCalledWith("p", "告知投稿", "2026-12-15");
   fireEvent.click(screen.getByRole("button", { name: "告知投稿を削除" })); await waitFor(() => expect(screen.queryByText("告知投稿")).not.toBeInTheDocument()); expect(deletePrepTaskAction).toHaveBeenCalledWith("new"); confirm.mockRestore();
+});
+
+import { reassignPerformanceActAction } from "@/lib/api/performancesAction";
+import type { ActRow } from "@/lib/utils/acts";
+it("updates the header and keeps the new act after server refresh", async () => {
+  const acts = [{ id: "a", name: "A" }, { id: "b", name: "B" }] as ActRow[];
+  const performance = { ...props.performance, profile_id: "u", act_id: "a" };
+  jest.spyOn(window, "confirm").mockReturnValue(true);
+  (reassignPerformanceActAction as jest.Mock).mockResolvedValue({ ok: true, act: acts[1] });
+  const { rerender } = render(<PerformanceDetailClient {...props} performance={performance} act={acts[0]} myActs={acts} />);
+  fireEvent.click(screen.getByText("名義を変更"));
+  fireEvent.change(screen.getByRole("combobox", { name: "出演名義" }), { target: { value: "b" } });
+  fireEvent.click(screen.getByText("変更する"));
+  await waitFor(() => expect(screen.getByRole("link", { name: "B" })).toHaveAttribute("href", "/musician/acts/b"));
+  rerender(<PerformanceDetailClient {...props} performance={{ ...performance, act_id: "b" }} act={acts[1]} myActs={acts}
+    reservationSettings={{ slug: "new-band", enabled: false }} />);
+  expect(screen.getByRole("link", { name: "B" })).toHaveAttribute("href", "/musician/acts/b");
+  expect((screen.getByLabelText("告知文") as HTMLTextAreaElement).value).toContain("/bands/new-band");
+  fireEvent.click(screen.getByText("名義を変更"));
+  expect(screen.getByRole("combobox", { name: "出演名義" })).toHaveValue("b");
+  jest.restoreAllMocks();
 });
