@@ -14,6 +14,15 @@ export type Database = {
   }
   public: {
     Tables: {
+      act_display_orders: {
+        Row: { profile_id: string; act_id: string; sort_order: number }
+        Insert: { profile_id: string; act_id: string; sort_order: number }
+        Update: { profile_id?: string; act_id?: string; sort_order?: number }
+        Relationships: [
+          { foreignKeyName: "act_display_orders_profile_id_fkey"; columns: ["profile_id"]; isOneToOne: false; referencedRelation: "profiles"; referencedColumns: ["id"] },
+          { foreignKeyName: "act_display_orders_act_id_fkey"; columns: ["act_id"]; isOneToOne: false; referencedRelation: "acts"; referencedColumns: ["id"] }
+        ]
+      }
       prep_task_templates: {
         Row: {
           id: string
@@ -1248,6 +1257,7 @@ export type Database = {
       }
       v_my_acts: {
         Row: {
+          sort_order: number | null
           act_type: string | null
           id: string | null
           is_admin: boolean | null
@@ -1312,6 +1322,7 @@ export type Database = {
       }
     }
     Functions: {
+      set_my_act_order: { Args: { act_ids: string[] }; Returns: undefined }
       swap_prep_task_templates: { Args: { first_id: string; second_id: string }; Returns: undefined }
       can_manage_performance_reservations: {
         Args: { target_id: string }

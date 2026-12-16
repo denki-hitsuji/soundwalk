@@ -1,7 +1,7 @@
 "use server"
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { uploadActPhotoDb, deletePhotoDataAndStorageDb, createActInviteDb, softDeleteActDb, ensureMyDefaultActDb, insertActDb, updateActDb, updateActMemberAdminDb, removeActMemberDb } from "../db/acts";
+import { saveMyActOrderDb, uploadActPhotoDb, deletePhotoDataAndStorageDb, createActInviteDb, softDeleteActDb, ensureMyDefaultActDb, insertActDb, updateActDb, updateActMemberAdminDb, removeActMemberDb } from "../db/acts";
 import { ActRow } from "../utils/acts";
 import { BookingWithDetails } from "../utils/bookings";
 
@@ -69,4 +69,9 @@ export async function removeActMemberAction(params: {
 }) {
   await removeActMemberDb(params);
   revalidatePath(`/musician/acts/${params.actId}`);
+}
+export async function saveMyActOrderAction(actIds: string[]): Promise<void> {
+  await saveMyActOrderDb(actIds);
+  // 名義を使う子ページとレイアウトをまとめて再検証する。
+  revalidatePath("/musician", "layout");
 }

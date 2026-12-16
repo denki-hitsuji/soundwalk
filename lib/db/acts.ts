@@ -15,6 +15,9 @@ export async function getMyActsDb(): Promise<ActRow[]> {
   const { data, error } = await supabase
     .from("v_my_acts")
     .select("*")
+    .order("sort_order", { ascending: true, nullsFirst: false })
+    .order("name", { ascending: true })
+    .order("id", { ascending: true });
 
   if (error) throw error;
   return (data ?? []) as ActRow[];
@@ -29,7 +32,10 @@ export async function getMyOwnerActsDb(): Promise<ActRow[]> {
   const { data, error } = await supabase
     .from("v_my_acts")
     .select("*")
-    .eq("owner_profile_id", user.id);
+    .eq("owner_profile_id", user.id)
+    .order("sort_order", { ascending: true, nullsFirst: false })
+    .order("name", { ascending: true })
+    .order("id", { ascending: true });
 
   if (error) throw error;
   return (data ?? []) as ActRow[];
@@ -44,7 +50,10 @@ export async function getMyMemberActsDb(): Promise<ActRow[]> {
   const { data, error } = await supabase
     .from("v_my_acts")
     .select("*")
-    .neq("owner_profile_id", user.id);
+    .neq("owner_profile_id", user.id)
+    .order("sort_order", { ascending: true, nullsFirst: false })
+    .order("name", { ascending: true })
+    .order("id", { ascending: true });
 
   if (error) throw error;
   return (data ?? []) as ActRow[];
@@ -325,4 +334,12 @@ export async function removeActMemberDb(params: {
     .eq("profile_id", params.profileId);
 
   if (error) throw new Error(error.message);
+}
+
+export async function saveMyActOrderDb(actIds: string[]): Promise<void> {
+  const user = await getCurrentUser();
+  if (!user) throw new Error("ログインが必要です");
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc("set_my_act_order", { act_ids: actIds });
+  if (error) throw error;
 }

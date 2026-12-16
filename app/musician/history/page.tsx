@@ -1,3 +1,5 @@
+import { getMyActs } from "@/lib/api/acts";
+import { orderActJourneys } from "@/lib/utils/actOrder";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth/session.server";
 import { getMyHistory } from "@/lib/api/history";
@@ -15,6 +17,7 @@ export default async function HistoryPage() {
 
   const perfs = await getMyHistory(); // 昇順・canceled除外済み
   const summary = buildHistorySummary(perfs);
+  summary.actJourneys = orderActJourneys(summary.actJourneys, await getMyActs());
   const memories = groupIntoMemories(perfs).map((m) => ({
     memory: m,
     narration: buildMemoryNarration(m),

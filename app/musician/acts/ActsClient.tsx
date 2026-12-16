@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { notifyActsUpdated } from "@/lib/db/actEvents";
 import { getMyProfile } from "@/lib/api/profiles";
 import { ActRow } from "@/lib/utils/acts";
-import { ensureMyDefaultAct, insertAct, updateAct } from "@/lib/api/actsAction";
+import { insertAct, saveMyActOrderAction } from "@/lib/api/actsAction";
+
+import { moveActInSection } from "@/lib/utils/actOrder";
 
 function Badge({ children }: { children: React.ReactNode }) {
   return <span className="rounded bg-gray-100 px-2 py-0.5 text-[11px] text-gray-700">{children}</span>;
@@ -49,7 +51,7 @@ function ActListCard({
   return (
     <Link
       href={`/musician/acts/${act.id}`}
-      className="block rounded border bg-white px-3 py-3 text-sm hover:bg-gray-50"
+      className="block min-w-0 flex-1 rounded border bg-white px-3 py-3 text-sm hover:bg-gray-50"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
@@ -75,9 +77,58 @@ export default function ActsPage({userId, myActs, myOwnerActs, myMemberActs }: P
   const router = useRouter();
 
   const [loading, setLoading] = useState(true);
-  const acts = myActs;
-  const ownedActs = myOwnerActs;
-  const memberActs = myMemberActs;
+  const [order, setOrder] = useState<string[] | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [reordering, setReordering] = useState(false);
+  const savingRef = useRef(false);
+  const [orderError, setOrderError] = useState<string | null>(null);
+  const propsSnapshot = useRef({ myActs, myOwnerActs, myMemberActs });
+  useEffect(() => {
+    propsSnapshot.current = { myActs, myOwnerActs, myMemberActs };
+    setOrder(null);
+  }, [myActs, myOwnerActs, myMemberActs]);
+  const inOrder = (rows: ActRow[]) => order
+    ? [...rows].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)) : rows;
+  const acts = inOrder(myActs);
+  const ownedActs = inOrder(myOwnerActs);
+  const memberActs = inOrder(myMemberActs);
+
+  async function move(actId: string, section: ActRow[], direction: "up" | "down") {
+    if (savingRef.current) return;
+    const previous = order;
+    const snapshot = propsSnapshot.current;
+    const next = moveActInSection(acts, section.map(a => a.id), actId, direction);
+    savingRef.current = true;
+    setSaving(true);
+    setOrderError(null);
+    setOrder(next);
+    try {
+      await saveMyActOrderAction(next);
+      notifyActsUpdated();
+      router.refresh();
+    } catch (e) {
+      console.error("save act order error", e);
+      // 保存中に新しいpropsが届いた場合、古い配列で上書きしない。
+      if (propsSnapshot.current === snapshot) setOrder(previous);
+      // 本番ではServer Actionのエラー文言が英語の汎用文に置き換わるため、固定の文言を出す。
+      setOrderError("並び順を保存できませんでした。もう一度お試しください。");
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  }
+
+  function renderCard(act: ActRow, index: number, section: ActRow[], kind: "owner" | "member") {
+    return <div key={act.id} className={reordering && section.length > 1 ? "flex items-center gap-2" : undefined}>
+      <ActListCard act={act} kind={kind} isAdmin={memberMap[act.id]?.is_admin === true} />
+      {reordering && section.length > 1 && <div className="flex shrink-0 gap-2">
+        <button type="button" className="min-h-11 min-w-11 rounded border bg-white disabled:opacity-40" aria-label={`${act.name}を上へ`}
+          disabled={saving || index === 0} onClick={() => void move(act.id, section, "up")}>↑</button>
+        <button type="button" className="min-h-11 min-w-11 rounded border bg-white disabled:opacity-40" aria-label={`${act.name}を下へ`}
+          disabled={saving || index === section.length - 1} onClick={() => void move(act.id, section, "down")}>↓</button>
+      </div>}
+    </div>;
+  }
   const [memberMap, setMemberMap] = useState<Record<string, { is_admin: boolean }>>({});
 
   // 初回作成フォーム（＝最初の1名義だけ）
@@ -154,11 +205,30 @@ export default function ActsPage({userId, myActs, myOwnerActs, myMemberActs }: P
   return (
     <main className="space-y-6">
       <header className="space-y-1">
-        <h1 className="text-xl font-bold">出演名義（アクト）</h1>
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-xl font-bold">出演名義（アクト）</h1>
+          {(ownedActs.length > 1 || memberActs.length > 1) && (
+            <button
+              type="button"
+              className="min-h-11 min-w-11 shrink-0 rounded border bg-white px-3 text-sm disabled:opacity-40"
+              aria-pressed={reordering}
+              disabled={saving}
+              onClick={() => {
+                if (!reordering) setOrderError(null);
+                setReordering(!reordering);
+              }}
+            >
+              {reordering ? "完了" : "並べ替え"}
+            </button>
+          )}
+        </div>
         <p className="text-xs text-gray-600">
           一覧では「見る・探す」に集中し、編集や招待は各名義の詳細ページで行います。
         </p>
+        {reordering && <p className="text-xs text-gray-600">↑↓で並び順を変えられます。変更はすぐに保存されます。</p>}
       </header>
+
+      {orderError && <p role="alert" className="text-sm text-red-600">{orderError}</p>}
 
       {/* あなたの名義（owner） */}
       <section className="space-y-2">
@@ -211,9 +281,7 @@ export default function ActsPage({userId, myActs, myOwnerActs, myMemberActs }: P
           </div>
         ) : (
           <div className="space-y-2">
-            {ownedActs.map((act) => (
-              <ActListCard key={act.id} act={act} kind="owner" />
-            ))}
+            {ownedActs.map((act, index) => renderCard(act, index, ownedActs, "owner"))}
           </div>
         )}
 
@@ -233,10 +301,7 @@ export default function ActsPage({userId, myActs, myOwnerActs, myMemberActs }: P
           </div>
         ) : (
           <div className="space-y-2">
-            {memberActs.map((act) => {
-              const isAdmin = memberMap[act.id]?.is_admin === true;
-              return <ActListCard key={act.id} act={act} kind="member" isAdmin={isAdmin} />;
-            })}
+            {memberActs.map((act, index) => renderCard(act, index, memberActs, "member"))}
           </div>
         )}
       </section>

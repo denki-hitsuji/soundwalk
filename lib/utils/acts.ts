@@ -4,6 +4,7 @@ export type MemberRow = {
   status: string | null;
 };
 export type ActRow = {
+  sort_order?: number | null;
   id: string;
   name: string;
   act_type: string | null;
