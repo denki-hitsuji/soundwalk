@@ -507,23 +507,10 @@ export async function acceptOfferDb(params: {
   }
 
   // 5) max_artists reached => events.status matched
-  const { data: ev, error: evErr } = await supabase.from("events").select("id,status,max_artists").eq("id", params.eventId).single();
-  if (evErr) throw new Error(evErr.message);
-
-  const max = (ev.max_artists as number | null) ?? null;
-  if (max && max > 0 && ev.status === "open") {
-    const { count, error: cntErr } = await supabase
-      .from("event_acts")
-      .select("*", { count: "exact", head: true })
-      .eq("event_id", params.eventId)
-      .eq("status", "accepted");
-
-    if (cntErr) throw new Error(cntErr.message);
-
-    if ((count ?? 0) >= max) {
-      const { error: upErr } = await supabase.from("events").update({ status: "matched" }).eq("id", params.eventId).eq("status", "open");
-      if (upErr) throw new Error(upErr.message);
-    }
+  //    ミュージシャン本人は events を更新できない（RLS）ため、判定と更新は DB 関数に任せる
+  {
+    const { error } = await supabase.rpc("mark_event_matched_if_full", { p_event_id: params.eventId });
+    if (error) throw new Error(error.message);
   }
 }
 

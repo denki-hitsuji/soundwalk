@@ -1,11 +1,12 @@
 const mockGetCurrentUser = jest.fn();
 const mockFrom = jest.fn();
+const mockRpc = jest.fn();
 
 jest.mock("@/lib/auth/session.server", () => ({
   getCurrentUser: (...args: unknown[]) => mockGetCurrentUser(...args),
 }));
 jest.mock("@/lib/supabase/server", () => ({
-  createSupabaseServerClient: jest.fn(async () => ({ from: mockFrom })),
+  createSupabaseServerClient: jest.fn(async () => ({ from: mockFrom, rpc: mockRpc })),
 }));
 
 import { getNextPerformanceServerDb } from "@/lib/db/performances";
@@ -184,5 +185,30 @@ describe("reassignPerformanceActDb", () => {
     await expect(reassignPerformanceActDb(params)).resolves.toMatchObject({ ok: true });
     expect(taskUpdate.update).toHaveBeenCalledWith({ act_id: "my-act" });
     warn.mockRestore();
+  });
+});
+
+import { acceptOfferDb } from "@/lib/db/performances";
+describe("acceptOfferDb", () => {
+  const params = { performanceId: "p1", eventId: "e1", actId: "a1" };
+  function setupWrites() {
+    const booking = Object.assign(writeQuery({ error: null }), { maybeSingle: jest.fn().mockResolvedValue({ data: { id: "b1", status: "pending" }, error: null }) });
+    const bookingUpdate = writeQuery({ error: null });
+    const eventActs = writeQuery({ error: null });
+    const perfUpdate = writeQuery({ error: null });
+    mockFrom.mockReturnValueOnce(booking).mockReturnValueOnce(bookingUpdate).mockReturnValueOnce(eventActs).mockReturnValueOnce(perfUpdate);
+  }
+  beforeEach(() => { mockFrom.mockReset(); mockRpc.mockReset(); });
+  it("leaves the matched check to the DB function instead of updating events directly", async () => {
+    setupWrites();
+    mockRpc.mockResolvedValue({ data: true, error: null });
+    await acceptOfferDb(params);
+    expect(mockRpc).toHaveBeenCalledWith("mark_event_matched_if_full", { p_event_id: "e1" });
+    expect(mockFrom).not.toHaveBeenCalledWith("events");
+  });
+  it("throws when the DB function refuses", async () => {
+    setupWrites();
+    mockRpc.mockResolvedValue({ data: null, error: { message: "forbidden" } });
+    await expect(acceptOfferDb(params)).rejects.toThrow("forbidden");
   });
 });
